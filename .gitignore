@@ -1,0 +1,29 @@
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Test artifacts
+playwright-report/
+test-results/
+eval-results/raw/
+
+# Environment and secrets: only the template is tracked
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Documents that must not be published (source briefs, exports)
+*.pdf
+*.docx
+
+# Tooling
+.DS_Store
+.vercel/
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.log
