@@ -1,0 +1,63 @@
+# Development Checklist
+
+Single source of progress. A box is ticked only when the work is merged and its checks pass. Requirement IDs refer to [requirements.md](requirements.md).
+
+## M1 Foundation
+
+- [x] 1.1 Repository and tooling: npm workspaces, strict TypeScript, ESLint, Prettier, Vitest, env template
+- [ ] 1.2 Requirements specification, checklist, ADR-0001 to ADR-0003
+- [ ] 1.3 Shared contracts: place, stop, trip, error envelope, health
+- [ ] 1.4 API foundation: config, logging, security middleware, error handling, health, session (NFR-SEC-02, NFR-OBS-01)
+- [ ] 1.5 Database: Drizzle schema, migrations, least-privilege roles, seed (NFR-SEC-05)
+- [ ] 1.6 Web shell: map-first layout, map loader, location permission and manual fallback (FR-LOC-01..03)
+- [ ] 1.7 Docker Compose and GitHub Actions CI (NFR-DEP-01, NFR-MNT-01)
+- [ ] 1.8 System context and container diagrams
+
+## M2 Navigation without AI
+
+- [ ] Mapping provider interface with Google and fake adapters (FR-PLC-01..02)
+- [ ] Geocode, place search and route endpoints (FR-RTE-01..02)
+- [ ] Manual multi-stop planner UI and route display (FR-RTE-03, FR-FBK-01)
+- [ ] Save, list, view and delete trips with idempotency (FR-HIS-01..03, NFR-REL-02)
+
+## M3 Agentic orchestrator
+
+- [ ] Model provider interface with Anthropic and fake adapters; versioned prompts
+- [ ] Tool registry, argument and result validation (FR-AGT-02..03)
+- [ ] Orchestration state machine, clarification, confirmation (FR-AGT-01, FR-AGT-05, FR-NLU-01..03)
+- [ ] Timeouts, bounded retries, failed-tool recovery, manual fallback (FR-AGT-04, FR-FBK-02)
+- [ ] Untrusted-content handling and hallucination guard (FR-SEC-01..03, FR-PLC-03)
+
+## M4 Constraint solving
+
+- [ ] Constraint model and deterministic feasibility check (FR-CON-01..02)
+- [ ] Conflict explanation and alternatives (FR-CON-03)
+- [ ] Ordering strategies and route comparison (FR-CON-04, FR-RTE-04)
+
+## M5 Live navigation
+
+- [ ] Position tracking and progress (FR-NAV-01)
+- [ ] Off-route detection, recalculation, ETA refresh (FR-NAV-02..03)
+- [ ] Simulated drive mode (FR-NAV-04)
+
+## M6 Evaluation and hardening
+
+- [ ] Evaluation runner, 10+ cases, metrics report (FR-EVL-01..02)
+- [ ] CI regression subset with fake model (FR-EVL-03)
+- [ ] Redacted traces, rate limits, retention cleanup (FR-EVL-04, NFR-SEC-04, NFR-PRIV-02)
+- [ ] Playwright journeys and accessibility checks (NFR-A11Y-01, NFR-UX-01)
+
+## M7 Retrieval and image understanding
+
+- [ ] Curated corpus, full-text retrieval, citations, abstention (FR-RAG-01..03)
+- [ ] Image observations with confidence and confirmation (FR-VIS-01..02)
+
+## M8 Voice and visual polish
+
+- [ ] Speech input and output with interaction states (FR-VOI-01..03)
+- [ ] 3D route view with reduced-motion and 2D fallback (NFR-A11Y-02)
+
+## M9 Deployment and documentation
+
+- [ ] Managed PostgreSQL, web and API deployments, smoke tests
+- [ ] README, architecture and AI design note, security and privacy note, OpenAPI, evaluation results, contributions
