@@ -8,7 +8,7 @@ Single source of progress. A box is ticked only when the work is merged and its 
 - [x] 1.2 Requirements specification, checklist, ADR-0001 to ADR-0003
 - [x] 1.3 Shared contracts: place, stop, trip, error envelope, health
 - [x] 1.4 API foundation: config, logging, security middleware, error handling, health, session (NFR-SEC-02, NFR-OBS-01)
-- [x] 1.5 Database: Drizzle schema, migrations, least-privilege roles, seed (NFR-SEC-05)
+- [x] 1.5 Database: Drizzle schema, migrations, least-privilege roles (NFR-SEC-05)
 - [x] 1.6 Web shell: map-first layout, map loader, location permission and manual fallback (FR-LOC-01..03)
 - [x] 1.7 Docker Compose and GitHub Actions CI (NFR-DEP-01, NFR-MNT-01)
 - [x] 1.8 System context and container diagrams
@@ -18,6 +18,7 @@ Single source of progress. A box is ticked only when the work is merged and its 
 - [ ] Mapping provider interface with Google and fake adapters (FR-PLC-01..02)
 - [ ] Geocode, place search and route endpoints (FR-RTE-01..02)
 - [ ] Manual multi-stop planner UI and route display (FR-RTE-03, FR-FBK-01)
+- [ ] Demo seed data
 - [ ] Save, list, view and delete trips with idempotency (FR-HIS-01..03, NFR-REL-02)
 
 ## M3 Agentic orchestrator
