@@ -1,0 +1,67 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: postgres_dev
+    ports:
+      - '127.0.0.1:5432:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infra/postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # Connects over TCP because the server that runs init scripts listens on a socket only.
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'nav_app', '-d', 'navigation']
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    build: &api-build
+      context: .
+      dockerfile: apps/api/Dockerfile
+    image: navigation-api
+    command: ['node', 'dist/migrate.js']
+    environment:
+      DATABASE_MIGRATION_URL: postgres://nav_owner:nav_owner_dev@postgres:5432/navigation
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    build: *api-build
+    image: navigation-api
+    environment:
+      # Safari rejects Secure cookies over plain HTTP, including on localhost.
+      NODE_ENV: development
+      DATABASE_URL: postgres://nav_app:nav_app_dev@postgres:5432/navigation
+      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET in .env}
+      WEB_ORIGIN: http://localhost:8080
+      TRUST_PROXY_HOPS: 1
+      MAPS_PROVIDER: ${MAPS_PROVIDER:-fake}
+      GOOGLE_MAPS_SERVER_KEY: ${GOOGLE_MAPS_SERVER_KEY:-}
+      AI_PROVIDER: ${AI_PROVIDER:-fake}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:3000/health/ready']
+      interval: 3s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        VITE_GOOGLE_MAPS_BROWSER_KEY: ${VITE_GOOGLE_MAPS_BROWSER_KEY:-}
+        VITE_GOOGLE_MAP_ID: ${VITE_GOOGLE_MAP_ID:-}
+    ports:
+      - '127.0.0.1:8080:80'
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  postgres-data:
