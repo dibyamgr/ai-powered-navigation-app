@@ -5,13 +5,13 @@ Single source of progress. A box is ticked only when the work is merged and its 
 ## M1 Foundation
 
 - [x] 1.1 Repository and tooling: npm workspaces, strict TypeScript, ESLint, Prettier, Vitest, env template
-- [ ] 1.2 Requirements specification, checklist, ADR-0001 to ADR-0003
-- [ ] 1.3 Shared contracts: place, stop, trip, error envelope, health
-- [ ] 1.4 API foundation: config, logging, security middleware, error handling, health, session (NFR-SEC-02, NFR-OBS-01)
-- [ ] 1.5 Database: Drizzle schema, migrations, least-privilege roles, seed (NFR-SEC-05)
-- [ ] 1.6 Web shell: map-first layout, map loader, location permission and manual fallback (FR-LOC-01..03)
-- [ ] 1.7 Docker Compose and GitHub Actions CI (NFR-DEP-01, NFR-MNT-01)
-- [ ] 1.8 System context and container diagrams
+- [x] 1.2 Requirements specification, checklist, ADR-0001 to ADR-0003
+- [x] 1.3 Shared contracts: place, stop, trip, error envelope, health
+- [x] 1.4 API foundation: config, logging, security middleware, error handling, health, session (NFR-SEC-02, NFR-OBS-01)
+- [x] 1.5 Database: Drizzle schema, migrations, least-privilege roles, seed (NFR-SEC-05)
+- [x] 1.6 Web shell: map-first layout, map loader, location permission and manual fallback (FR-LOC-01..03)
+- [x] 1.7 Docker Compose and GitHub Actions CI (NFR-DEP-01, NFR-MNT-01)
+- [x] 1.8 System context and container diagrams
 
 ## M2 Navigation without AI
 

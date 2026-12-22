@@ -18,11 +18,11 @@ Implementation and verification columns hold file paths or test names once work 
 
 ### Location (FR-LOC)
 
-| ID        | Requirement                                                                                                                    | Priority | Acceptance | Status  | Implementation | Verification |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------ | -------- | ---------- | ------- | -------------- | ------------ |
-| FR-LOC-01 | Request browser location permission with an explanation of why it is needed, only when the user starts planning or navigating. | Must     | AC-06      | Planned |                |              |
-| FR-LOC-02 | When permission is denied, unavailable or times out, let the user set a start point by address search or map selection.        | Must     | AC-06      | Planned |                |              |
-| FR-LOC-03 | Show the current location source (device, manual) and its accuracy.                                                            | Should   | AC-06      | Planned |                |              |
+| ID        | Requirement                                                                                                                    | Priority | Acceptance | Status                                           | Implementation                    | Verification                    |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------ | -------- | ---------- | ------------------------------------------------ | --------------------------------- | ------------------------------- |
+| FR-LOC-01 | Request browser location permission with an explanation of why it is needed, only when the user starts planning or navigating. | Must     | AC-06      | Verified                                         | `apps/web/src/features/location/` | `apps/web/src/app/app.test.tsx` |
+| FR-LOC-02 | When permission is denied, unavailable or times out, let the user set a start point by address search or map selection.        | Must     | AC-06      | Verified (map selection); address search planned | `apps/web/src/features/location/` | `apps/web/src/app/app.test.tsx` |
+| FR-LOC-03 | Show the current location source (device, manual) and its accuracy.                                                            | Should   | AC-06      | Verified                                         | `apps/web/src/features/location/` | `apps/web/src/app/app.test.tsx` |
 
 ### Intent understanding and clarification (FR-NLU)
 
