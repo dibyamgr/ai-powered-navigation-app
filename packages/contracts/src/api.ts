@@ -7,6 +7,8 @@ export const ErrorCodeSchema = z.enum([
   'NOT_FOUND',
   'CONFLICT',
   'RATE_LIMITED',
+  'PLACE_NOT_FOUND',
+  'ROUTE_NOT_FOUND',
   'PROVIDER_UNAVAILABLE',
   'INTERNAL',
 ]);

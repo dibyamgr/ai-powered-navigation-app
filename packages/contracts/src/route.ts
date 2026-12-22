@@ -1,0 +1,65 @@
+import { z } from 'zod';
+
+import { LatLngSchema } from './geo';
+import { DataSourceSchema, PlaceSchema } from './place';
+import { MAX_STOPS, PlannedStopSchema } from './trip-plan';
+
+export const PlaceSearchRequestSchema = z.object({
+  query: z.string().trim().min(2).max(200),
+  /** Ranks nearby matches first without excluding distant ones. */
+  near: LatLngSchema.optional(),
+});
+
+export const PlaceSearchResultSchema = z.object({ places: z.array(PlaceSchema) });
+
+const placeId = PlaceSchema.shape.placeId;
+
+/** Places are referenced by ID so that the server, not the client, supplies their coordinates. */
+export const RouteOriginSchema = z.discriminatedUnion('source', [
+  z.object({ source: z.literal('device'), location: LatLngSchema }),
+  z.object({ source: z.literal('manual'), location: LatLngSchema }),
+  z.object({ source: z.literal('place'), placeId }),
+]);
+
+export const RouteStopSchema = z.object({
+  placeId,
+  category: PlannedStopSchema.shape.category,
+  durationMinutes: PlannedStopSchema.shape.durationMinutes,
+});
+
+/** Stops are in travel order and the last one is the destination. */
+export const RouteRequestSchema = z.object({
+  origin: RouteOriginSchema,
+  stops: z
+    .array(RouteStopSchema)
+    .min(1)
+    .max(MAX_STOPS + 1),
+});
+
+export const RouteLegSchema = z.object({
+  distanceMeters: z.number().int().nonnegative(),
+  travelSeconds: z.number().int().nonnegative(),
+  arriveAt: z.iso.datetime(),
+});
+
+export const RoutePlanSchema = z.object({
+  source: DataSourceSchema,
+  origin: z.object({ location: LatLngSchema, place: PlaceSchema.optional() }),
+  stops: z.array(RouteStopSchema.omit({ placeId: true }).extend({ place: PlaceSchema })),
+  /** `legs[i]` ends at `stops[i]`. */
+  legs: z.array(RouteLegSchema),
+  path: z.array(LatLngSchema),
+  departAt: z.iso.datetime(),
+  distanceMeters: z.number().int().nonnegative(),
+  travelSeconds: z.number().int().nonnegative(),
+  /** Travel plus visits, up to arrival at the destination. */
+  totalSeconds: z.number().int().nonnegative(),
+});
+
+export type PlaceSearchRequest = z.infer<typeof PlaceSearchRequestSchema>;
+export type PlaceSearchResult = z.infer<typeof PlaceSearchResultSchema>;
+export type RouteOrigin = z.infer<typeof RouteOriginSchema>;
+export type RouteStop = z.infer<typeof RouteStopSchema>;
+export type RouteRequest = z.infer<typeof RouteRequestSchema>;
+export type RouteLeg = z.infer<typeof RouteLegSchema>;
+export type RoutePlan = z.infer<typeof RoutePlanSchema>;
