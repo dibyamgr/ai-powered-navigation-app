@@ -1,8 +1,14 @@
-import type { LatLng } from '@app/contracts';
+import type { LatLng, Place, RouteOrigin } from '@app/contracts';
 
 export type StartPoint =
   | { source: 'device'; location: LatLng; accuracyMeters: number }
-  | { source: 'manual'; location: LatLng };
+  | { source: 'manual'; location: LatLng }
+  | { source: 'place'; location: LatLng; place: Place };
+
+export const toRouteOrigin = (point: StartPoint): RouteOrigin =>
+  point.source === 'place'
+    ? { source: 'place', placeId: point.place.placeId }
+    : { source: point.source, location: point.location };
 
 export type LocationFailure = 'denied' | 'unavailable' | 'timeout';
 
@@ -15,7 +21,7 @@ export type StartPointAction =
   | { type: 'requested' }
   | { type: 'located'; location: LatLng; accuracyMeters: number }
   | { type: 'failed'; reason: LocationFailure }
-  | { type: 'chosen'; location: LatLng };
+  | { type: 'chosen'; point: StartPoint };
 
 export const initialStartPointState: StartPointState = { request: { status: 'idle' } };
 
@@ -28,7 +34,7 @@ export function startPointReducer(
       return { ...state, request: { status: 'pending' } };
     case 'chosen':
       return {
-        point: { source: 'manual', location: action.location },
+        point: action.point,
         // A denial stays on record so that the browser prompt is not offered again.
         request: state.request.status === 'pending' ? { status: 'idle' } : state.request,
       };

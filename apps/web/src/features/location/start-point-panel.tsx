@@ -1,11 +1,12 @@
 import { Crosshair, LocateFixed } from 'lucide-react';
+import type { ReactNode } from 'react';
 
 import { Button } from '../../components/button';
 import type { LocationFailure, StartPoint, StartPointState } from './start-point';
 
 const FAILURE_MESSAGES: Record<LocationFailure, string> = {
   denied:
-    'Location access is off for this site. Choose your start on the map, or allow access in your browser settings and reload.',
+    'Location access is off for this site. Search for your start or choose it on the map, or allow access in your browser settings and reload.',
   unavailable: 'Your device could not determine its location. Choose your start on the map.',
   timeout: 'Finding your location took too long. Try again or choose your start on the map.',
 };
@@ -16,6 +17,8 @@ interface StartPointPanelProps extends StartPointState {
   onStartPicking: () => void;
   onConfirmPick: () => void;
   onCancelPick: () => void;
+  /** Address search, offered alongside the device and map options. */
+  search: ReactNode;
 }
 
 export function StartPointPanel({
@@ -26,6 +29,7 @@ export function StartPointPanel({
   onStartPicking,
   onConfirmPick,
   onCancelPick,
+  search,
 }: StartPointPanelProps) {
   const isPending = request.status === 'pending';
   const failure = request.status === 'failed' ? request.reason : undefined;
@@ -64,6 +68,7 @@ export function StartPointPanel({
               Choose on map
             </Button>
           </div>
+          {search}
           {!point && !failure && (
             <p className="text-ink-soft text-sm">
               Your location is used to plan routes from where you are. Your browser will ask for
@@ -77,6 +82,14 @@ export function StartPointPanel({
 }
 
 function StartSummary({ point }: { point: StartPoint }) {
+  if (point.source === 'place') {
+    return (
+      <div className="bg-shoal rounded-md p-3">
+        <p className="font-semibold">{point.place.name}</p>
+        <p>{point.place.address}</p>
+      </div>
+    );
+  }
   const { lat, lng } = point.location;
   return (
     <div className="bg-shoal rounded-md p-3">

@@ -18,7 +18,7 @@ export class ApiRequestError extends Error {
 export async function apiRequest<T extends z.ZodType>(
   path: string,
   schema: T,
-  init: { method?: string; body?: unknown } = {},
+  init: { method?: string; body?: unknown; headers?: Record<string, string> } = {},
 ): Promise<z.infer<T>> {
   let response: Response;
   let payload: unknown;
@@ -27,14 +27,13 @@ export async function apiRequest<T extends z.ZodType>(
       method: init.method ?? 'GET',
       credentials: 'include',
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      ...(init.body === undefined
-        ? {}
-        : {
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(init.body),
-          }),
+      headers: {
+        ...(init.body !== undefined && { 'Content-Type': 'application/json' }),
+        ...init.headers,
+      },
+      ...(init.body !== undefined && { body: JSON.stringify(init.body) }),
     });
-    payload = await response.json();
+    payload = response.status === 204 ? undefined : await response.json();
   } catch {
     // Covers refused connections, timeouts and non-JSON replies from an intermediate proxy.
     throw new ApiRequestError('The trip service could not be reached.', 'NETWORK');
