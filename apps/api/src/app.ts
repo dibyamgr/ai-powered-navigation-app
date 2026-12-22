@@ -4,9 +4,16 @@ import helmet from 'helmet';
 import type { Logger } from 'pino';
 
 import { createHealthRouter } from './modules/health/health-router';
+import type { MappingProvider } from './modules/places/application/mapping-provider';
+import { createPlaceRouter } from './modules/places/presentation/place-router';
+import type { RouteService } from './modules/routing/application/route-service';
+import { createRouteRouter } from './modules/routing/presentation/route-router';
 import type { SessionService } from './modules/sessions/application/session-service';
+import { createAuthorize } from './modules/sessions/presentation/authorize';
 import { SessionCookie } from './modules/sessions/presentation/session-cookie';
 import { createSessionRouter } from './modules/sessions/presentation/session-router';
+import type { TripService } from './modules/trips/application/trip-service';
+import { createTripRouter } from './modules/trips/presentation/trip-router';
 import { errorHandler, notFoundHandler } from './platform/http/error-handler';
 import { corsPolicy, rejectForeignWrites, requestLimit } from './platform/http/security';
 import { requestLogger } from './platform/logging/logger';
@@ -14,11 +21,16 @@ import { requestLogger } from './platform/logging/logger';
 export interface AppDependencies {
   logger: Logger;
   sessions: SessionService;
+  maps: MappingProvider;
+  routes: RouteService;
+  trips: TripService;
   checkDatabase: () => Promise<unknown>;
   webOrigins: string[];
   secureCookies: boolean;
   trustProxyHops: number;
   requestsPerMinute?: number;
+  /** Tighter limit for endpoints that call the paid mapping provider. */
+  mapRequestsPerMinute?: number;
 }
 
 export function createApp(deps: AppDependencies): Express {
@@ -34,10 +46,13 @@ export function createApp(deps: AppDependencies): Express {
   app.use(rejectForeignWrites(deps.webOrigins));
   app.use(express.json({ limit: '100kb' }));
 
-  app.use(
-    '/api/session',
-    createSessionRouter(deps.sessions, new SessionCookie(deps.secureCookies)),
-  );
+  const cookie = new SessionCookie(deps.secureCookies);
+  const authorize = createAuthorize(deps.sessions, cookie);
+  app.use('/api/session', createSessionRouter(deps.sessions, cookie));
+  app.use(['/api/places', '/api/routes'], requestLimit(deps.mapRequestsPerMinute ?? 40));
+  app.use('/api/places', createPlaceRouter(deps.maps, authorize));
+  app.use('/api/routes', createRouteRouter(deps.routes, authorize));
+  app.use('/api/trips', createTripRouter(deps.trips, authorize));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

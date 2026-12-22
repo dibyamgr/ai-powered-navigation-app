@@ -2,8 +2,13 @@ import { sql } from 'drizzle-orm';
 import type { Logger } from 'pino';
 
 import { createApp } from './app';
+import { FakeMappingProvider } from './modules/places/infrastructure/fake-mapping-provider';
+import { GoogleMappingProvider } from './modules/places/infrastructure/google-mapping-provider';
+import { RouteService } from './modules/routing/application/route-service';
 import { SessionService } from './modules/sessions/application/session-service';
 import { DrizzleSessionRepository } from './modules/sessions/infrastructure/drizzle-session-repository';
+import { TripService } from './modules/trips/application/trip-service';
+import { DrizzleTripRepository } from './modules/trips/infrastructure/drizzle-trip-repository';
 import type { Config } from './platform/config/config';
 import { createDatabase } from './platform/db/client';
 
@@ -12,9 +17,16 @@ export function compose(config: Config, logger: Logger) {
     logger.error({ err: error }, 'idle database connection failed');
   });
 
+  const maps = config.googleMapsKey
+    ? new GoogleMappingProvider(config.googleMapsKey)
+    : new FakeMappingProvider();
+
   const app = createApp({
     logger,
     sessions: new SessionService(new DrizzleSessionRepository(db), config.sessionSecret),
+    maps,
+    routes: new RouteService(maps),
+    trips: new TripService(new DrizzleTripRepository(db), maps.source),
     checkDatabase: () => db.execute(sql`select 1`),
     webOrigins: config.webOrigins,
     secureCookies: config.isProduction,

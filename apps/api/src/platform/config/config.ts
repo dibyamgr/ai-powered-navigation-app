@@ -38,6 +38,8 @@ export interface Config {
   trustProxyHops: number;
   databaseUrl: string;
   sessionSecret: string;
+  /** Set only when Google is the selected mapping provider. */
+  googleMapsKey: string | undefined;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv): Config {
@@ -55,5 +57,6 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     trustProxyHops: data.TRUST_PROXY_HOPS,
     databaseUrl: data.DATABASE_URL,
     sessionSecret: data.SESSION_SECRET,
+    googleMapsKey: data.MAPS_PROVIDER === 'google' ? data.GOOGLE_MAPS_SERVER_KEY : undefined,
   };
 }
