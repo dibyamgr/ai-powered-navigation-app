@@ -8,6 +8,20 @@
       "when": 1797975680307,
       "tag": "0000_initial_schema",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797981579765,
+      "tag": "0001_remove_provider_content",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797981580114,
+      "tag": "0002_trip_title_and_origin",
+      "breakpoints": true
     }
   ]
 }

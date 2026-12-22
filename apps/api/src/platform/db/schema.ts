@@ -48,25 +48,38 @@ export const sessions = pgTable(
 
 export const tripStatus = pgEnum('trip_status', ['planned', 'active', 'completed', 'cancelled']);
 
+export const originSource = pgEnum('origin_source', ['device', 'manual', 'place']);
+export const placeSource = pgEnum('place_source', ['google', 'fake']);
+
+/**
+ * Provider terms allow place IDs to be kept, but not names, addresses, distances or routes.
+ * Those are looked up again when a trip is opened.
+ */
 export const trips = pgTable(
   'trips',
   {
     id: uuid('id').primaryKey().defaultRandom(),
     userId: ownerId(),
     status: tripStatus('status').notNull().default('planned'),
-    originLabel: text('origin_label').notNull(),
-    originLat: doublePrecision('origin_lat').notNull(),
-    originLng: doublePrecision('origin_lng').notNull(),
+    title: text('title').notNull(),
+    originSource: originSource('origin_source').notNull(),
+    /** Set only for a point supplied by the user or their device. */
+    originLat: doublePrecision('origin_lat'),
+    originLng: doublePrecision('origin_lng'),
+    originPlaceId: text('origin_place_id'),
+    /** Provider that issued the place IDs of this trip. */
+    placeSource: placeSource('place_source').notNull(),
     constraints: jsonb('constraints').$type<TripConstraint[]>().notNull().default([]),
-    distanceMeters: integer('distance_meters').notNull(),
-    durationSeconds: integer('duration_seconds').notNull(),
     createdAt: createdAt(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     index('trips_user_created_idx').on(t.userId, t.createdAt.desc()),
-    check('trips_distance_check', sql`${t.distanceMeters} >= 0`),
-    check('trips_duration_check', sql`${t.durationSeconds} >= 0`),
+    check(
+      'trips_origin_check',
+      sql`(${t.originSource} = 'place' and ${t.originPlaceId} is not null and ${t.originLat} is null and ${t.originLng} is null)
+        or (${t.originSource} <> 'place' and ${t.originPlaceId} is null and ${t.originLat} is not null and ${t.originLng} is not null)`,
+    ),
   ],
 );
 
@@ -80,13 +93,8 @@ export const stops = pgTable(
     /** Zero-based travel order; the highest position is the destination. */
     position: integer('position').notNull(),
     placeId: text('place_id').notNull(),
-    name: text('name').notNull(),
-    address: text('address').notNull(),
-    lat: doublePrecision('lat').notNull(),
-    lng: doublePrecision('lng').notNull(),
     category: text('category').notNull(),
     durationMinutes: integer('duration_minutes').notNull().default(0),
-    source: text('source').notNull(),
   },
   (t) => [
     uniqueIndex('stops_trip_position_key').on(t.tripId, t.position),
@@ -137,7 +145,8 @@ export const idempotencyKeys = pgTable(
     /** Detects reuse of a key with a different payload. */
     requestHash: text('request_hash').notNull(),
     responseStatus: integer('response_status').notNull(),
-    responseBody: jsonb('response_body').notNull(),
+    /** Refers to the trip instead of copying it, so deleting the trip removes its content. */
+    responseBody: jsonb('response_body').$type<{ tripId: string }>().notNull(),
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.key] })],
