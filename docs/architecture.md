@@ -13,7 +13,7 @@ flowchart LR
 
   user -->|HTTPS| app
   app -->|Maps JavaScript API, browser| gmaps
-  app -.->|Places, Geocoding, Routes, server| gmaps
+  app -->|Places and Routes, server, when configured| gmaps
   app -.->|Messages API, server| claude
 ```
 
@@ -40,13 +40,43 @@ flowchart TB
   web -->|referrer-restricted key| maps
   api -.-> ai
   ai -.->|validated tool calls| api
-  api -.->|server key| maps
+  api -->|server key, or offline sample provider| maps
   ai -.->|server key| model
 ```
 
 `@app/contracts` is compiled into both the web app and the API, so each side validates the same shapes.
 
 When Google Maps is not configured or fails to load, the web app shows a coordinate grid. The grid shows positions only and contains no road data.
+
+## Planning a route
+
+```mermaid
+sequenceDiagram
+  participant W as Web app
+  participant A as API
+  participant M as Mapping provider
+  participant D as PostgreSQL
+  W->>A: POST /api/places/search
+  A->>M: Text search
+  A-->>W: Places with IDs
+  W->>A: POST /api/routes with place IDs
+  A->>M: Look up each place
+  A->>M: Compute route
+  A-->>W: Legs, arrival times and path
+  W->>A: POST /api/trips with Idempotency-Key
+  A->>D: Save key, trip and stops in one transaction
+  A-->>W: Trip summary
+```
+
+| Endpoint                           | Purpose                                    |
+| ---------------------------------- | ------------------------------------------ |
+| `POST`, `DELETE /api/session`      | Start or resume a session; delete all data |
+| `POST /api/places/search`          | Search by name, address or category        |
+| `POST /api/routes`                 | Route and arrival times for ordered stops  |
+| `GET`, `POST`, `DELETE /api/trips` | List, save or delete all trips             |
+| `GET`, `DELETE /api/trips/:tripId` | Read or delete one trip                    |
+
+Saved trips hold place IDs only; see [ADR-0004](adr/0004-store-place-references.md).
 
 ## Database
 
@@ -67,20 +97,19 @@ erDiagram
   trips { uuid id PK
     uuid user_id FK
     trip_status status
-    text origin_label
+    text title
+    origin_source origin_source
     float origin_lat
     float origin_lng
-    jsonb constraints
-    int distance_meters
-    int duration_seconds }
+    text origin_place_id
+    place_source place_source
+    jsonb constraints }
   stops { uuid id PK
     uuid trip_id FK
     int position
     text place_id
-    text name
-    float lat
-    float lng
-    text source }
+    text category
+    int duration_minutes }
   preferences { uuid user_id PK
     text key PK
     jsonb value }

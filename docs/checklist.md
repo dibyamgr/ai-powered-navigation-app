@@ -15,11 +15,12 @@ Single source of progress. A box is ticked only when the work is merged and its 
 
 ## M2 Navigation without AI
 
-- [ ] Mapping provider interface with Google and fake adapters (FR-PLC-01..02)
-- [ ] Geocode, place search and route endpoints (FR-RTE-01..02)
-- [ ] Manual multi-stop planner UI and route display (FR-RTE-03, FR-FBK-01)
-- [ ] Demo seed data
-- [ ] Save, list, view and delete trips with idempotency (FR-HIS-01..03, NFR-REL-02)
+- [x] Mapping provider interface with Google and fake adapters (FR-PLC-01..02)
+- [x] Place search (including addresses) and route endpoints (FR-RTE-01..02)
+- [x] Manual multi-stop planner UI and route display (FR-RTE-03, FR-FBK-01)
+- [x] Demo seed data: `npm run db:seed`
+- [x] Save, list, view and delete trips with idempotency (FR-HIS-01..03, NFR-REL-02)
+- [ ] Check search, routes and the map against live Google services (needs keys)
 
 ## M3 Agentic orchestrator
 

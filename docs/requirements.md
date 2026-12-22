@@ -18,11 +18,11 @@ Implementation and verification columns hold file paths or test names once work 
 
 ### Location (FR-LOC)
 
-| ID        | Requirement                                                                                                                    | Priority | Acceptance | Status                                           | Implementation                    | Verification                    |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------ | -------- | ---------- | ------------------------------------------------ | --------------------------------- | ------------------------------- |
-| FR-LOC-01 | Request browser location permission with an explanation of why it is needed, only when the user starts planning or navigating. | Must     | AC-06      | Verified                                         | `apps/web/src/features/location/` | `apps/web/src/app/app.test.tsx` |
-| FR-LOC-02 | When permission is denied, unavailable or times out, let the user set a start point by address search or map selection.        | Must     | AC-06      | Verified (map selection); address search planned | `apps/web/src/features/location/` | `apps/web/src/app/app.test.tsx` |
-| FR-LOC-03 | Show the current location source (device, manual) and its accuracy.                                                            | Should   | AC-06      | Verified                                         | `apps/web/src/features/location/` | `apps/web/src/app/app.test.tsx` |
+| ID        | Requirement                                                                                                                    | Priority | Acceptance | Status   | Implementation                    | Verification                    |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------ | -------- | ---------- | -------- | --------------------------------- | ------------------------------- |
+| FR-LOC-01 | Request browser location permission with an explanation of why it is needed, only when the user starts planning or navigating. | Must     | AC-06      | Verified | `apps/web/src/features/location/` | `apps/web/src/app/app.test.tsx` |
+| FR-LOC-02 | When permission is denied, unavailable or times out, let the user set a start point by address search or map selection.        | Must     | AC-06      | Verified | `apps/web/src/features/location/` | `apps/web/src/app/app.test.tsx` |
+| FR-LOC-03 | Show the current location source (device, manual) and its accuracy.                                                            | Should   | AC-06      | Verified | `apps/web/src/features/location/` | `apps/web/src/app/app.test.tsx` |
 
 ### Intent understanding and clarification (FR-NLU)
 
@@ -34,21 +34,21 @@ Implementation and verification columns hold file paths or test names once work 
 
 ### Places and geocoding (FR-PLC)
 
-| ID        | Requirement                                                                                                                     | Priority | Acceptance   | Status  | Implementation | Verification |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------ | ------- | -------------- | ------------ |
-| FR-PLC-01 | Resolve addresses and named places through the mapping provider; every place in a plan carries a provider place ID.             | Must     | AC-01, AC-09 | Planned |                |              |
-| FR-PLC-02 | Search for places by category near the route or a reference point (fuel, pharmacy, coffee).                                     | Must     | AC-01        | Planned |                |              |
-| FR-PLC-03 | Reject any place or coordinate not returned by a provider call in the current session (hallucination guard).                    | Must     | AC-09        | Planned |                |              |
-| FR-PLC-04 | Show provider attributes relevant to constraints (opening hours, accessibility) and state clearly when an attribute is unknown. | Should   | AC-16        | Planned |                |              |
+| ID        | Requirement                                                                                                                     | Priority | Acceptance   | Status                                          | Implementation                  | Verification                      |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------ | ----------------------------------------------- | ------------------------------- | --------------------------------- |
+| FR-PLC-01 | Resolve addresses and named places through the mapping provider; every place in a plan carries a provider place ID.             | Must     | AC-01, AC-09 | Verified with sample data; Google untested      | `apps/api/src/modules/places/`  | `apps/api/src/navigation.test.ts` |
+| FR-PLC-02 | Search for places by category near the route or a reference point (fuel, pharmacy, coffee).                                     | Must     | AC-01        | In progress: near a point; near a route planned | `apps/api/src/modules/places/`  | `apps/api/src/navigation.test.ts` |
+| FR-PLC-03 | Reject any place or coordinate not returned by a provider call in the current session (hallucination guard).                    | Must     | AC-09        | Planned                                         |                                 |                                   |
+| FR-PLC-04 | Show provider attributes relevant to constraints (opening hours, accessibility) and state clearly when an attribute is unknown. | Should   | AC-16        | Verified with sample data; Google untested      | `apps/web/src/features/places/` | `google-mapping-provider.test.ts` |
 
 ### Routing (FR-RTE)
 
-| ID        | Requirement                                                                              | Priority | Acceptance | Status  | Implementation | Verification |
-| --------- | ---------------------------------------------------------------------------------------- | -------- | ---------- | ------- | -------------- | ------------ |
-| FR-RTE-01 | Compute a route from the start point through ordered stops to the destination.           | Must     | AC-07      | Planned |                |              |
-| FR-RTE-02 | Display total and per-leg distance and ETA, including planned stop durations.            | Must     | AC-07      | Planned |                |              |
-| FR-RTE-03 | Render the route, stops and current position on an interactive map.                      | Must     | AC-07      | Planned |                |              |
-| FR-RTE-04 | Offer route alternatives and compare them on time, distance and constraint satisfaction. | Should   | AC-02      | Planned |                |              |
+| ID        | Requirement                                                                              | Priority | Acceptance | Status                                     | Implementation                                    | Verification                              |
+| --------- | ---------------------------------------------------------------------------------------- | -------- | ---------- | ------------------------------------------ | ------------------------------------------------- | ----------------------------------------- |
+| FR-RTE-01 | Compute a route from the start point through ordered stops to the destination.           | Must     | AC-07      | Verified with sample data; Google untested | `apps/api/src/modules/routing/`                   | `apps/api/src/navigation.test.ts`         |
+| FR-RTE-02 | Display total and per-leg distance and ETA, including planned stop durations.            | Must     | AC-07      | Verified with sample data; Google untested | `apps/api/src/modules/routing/domain/schedule.ts` | `schedule.test.ts`                        |
+| FR-RTE-03 | Render the route, stops and current position on an interactive map.                      | Must     | AC-07      | Verified with sample data; Google untested | `apps/web/src/features/map/`                      | `apps/web/src/app/trip-planning.test.tsx` |
+| FR-RTE-04 | Offer route alternatives and compare them on time, distance and constraint satisfaction. | Should   | AC-02      | Planned                                    |                                                   |                                           |
 
 ### Live navigation (FR-NAV)
 
@@ -61,19 +61,19 @@ Implementation and verification columns hold file paths or test names once work 
 
 ### Trip history (FR-HIS)
 
-| ID        | Requirement                                                                      | Priority | Acceptance | Status  | Implementation | Verification |
-| --------- | -------------------------------------------------------------------------------- | -------- | ---------- | ------- | -------------- | ------------ |
-| FR-HIS-01 | Save a trip only after explicit user confirmation.                               | Must     | AC-03      | Planned |                |              |
-| FR-HIS-02 | List and view saved trips belonging to the current user.                         | Must     | AC-12      | Planned |                |              |
-| FR-HIS-03 | Delete a single trip or all history; deletion removes stops and related records. | Must     | AC-12      | Planned |                |              |
+| ID        | Requirement                                                                      | Priority | Acceptance | Status   | Implementation                       | Verification                              |
+| --------- | -------------------------------------------------------------------------------- | -------- | ---------- | -------- | ------------------------------------ | ----------------------------------------- |
+| FR-HIS-01 | Save a trip only after explicit user confirmation.                               | Must     | AC-03      | Verified | `apps/web/src/features/saved-trips/` | `apps/web/src/app/trip-planning.test.tsx` |
+| FR-HIS-02 | List and view saved trips belonging to the current user.                         | Must     | AC-12      | Verified | `apps/api/src/modules/trips/`        | `apps/api/src/navigation.test.ts`         |
+| FR-HIS-03 | Delete a single trip or all history; deletion removes stops and related records. | Must     | AC-12      | Verified | `apps/api/src/modules/trips/`        | `apps/api/src/navigation.test.ts`         |
 
 ### Fallback (FR-FBK)
 
-| ID        | Requirement                                                                                                        | Priority | Acceptance   | Status  | Implementation | Verification |
-| --------- | ------------------------------------------------------------------------------------------------------------------ | -------- | ------------ | ------- | -------------- | ------------ |
-| FR-FBK-01 | Manual planning (address search, stop list, route) works with the AI provider disabled.                            | Must     | AC-05, AC-07 | Planned |                |              |
-| FR-FBK-02 | When the AI times out (10 s) or fails, switch to manual planning and keep the user's text and any resolved places. | Must     | AC-05        | Planned |                |              |
-| FR-FBK-03 | When the mapping provider fails, show a specific error, keep the entered destination, and allow retry.             | Must     | AC-05        | Planned |                |              |
+| ID        | Requirement                                                                                                        | Priority | Acceptance   | Status                                     | Implementation                | Verification                              |
+| --------- | ------------------------------------------------------------------------------------------------------------------ | -------- | ------------ | ------------------------------------------ | ----------------------------- | ----------------------------------------- |
+| FR-FBK-01 | Manual planning (address search, stop list, route) works with the AI provider disabled.                            | Must     | AC-05, AC-07 | Verified with sample data; Google untested | `apps/web/src/features/trip/` | `apps/web/src/app/trip-planning.test.tsx` |
+| FR-FBK-02 | When the AI times out (10 s) or fails, switch to manual planning and keep the user's text and any resolved places. | Must     | AC-05        | Planned                                    |                               |                                           |
+| FR-FBK-03 | When the mapping provider fails, show a specific error, keep the entered destination, and allow retry.             | Must     | AC-05        | Verified                                   | `apps/web/src/features/trip/` | `apps/web/src/app/trip-planning.test.tsx` |
 
 ### A. Agentic trip-planning orchestrator (FR-AGT)
 
