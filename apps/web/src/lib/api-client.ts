@@ -1,0 +1,50 @@
+import { ApiErrorSchema } from '@app/contracts';
+import type { ErrorCode } from '@app/contracts';
+import type { z } from 'zod';
+
+const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '';
+const REQUEST_TIMEOUT_MS = 12_000;
+
+export class ApiRequestError extends Error {
+  constructor(
+    message: string,
+    readonly code: ErrorCode | 'NETWORK',
+  ) {
+    super(message);
+    this.name = 'ApiRequestError';
+  }
+}
+
+export async function apiRequest<T extends z.ZodType>(
+  path: string,
+  schema: T,
+  init: { method?: string; body?: unknown } = {},
+): Promise<z.infer<T>> {
+  let response: Response;
+  let payload: unknown;
+  try {
+    response = await fetch(`${BASE_URL}${path}`, {
+      method: init.method ?? 'GET',
+      credentials: 'include',
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      ...(init.body === undefined
+        ? {}
+        : {
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(init.body),
+          }),
+    });
+    payload = await response.json();
+  } catch {
+    // Covers refused connections, timeouts and non-JSON replies from an intermediate proxy.
+    throw new ApiRequestError('The trip service could not be reached.', 'NETWORK');
+  }
+
+  if (!response.ok) {
+    const parsed = ApiErrorSchema.safeParse(payload);
+    throw parsed.success
+      ? new ApiRequestError(parsed.data.error.message, parsed.data.error.code)
+      : new ApiRequestError('The trip service returned an unexpected reply.', 'INTERNAL');
+  }
+  return schema.parse(payload);
+}
