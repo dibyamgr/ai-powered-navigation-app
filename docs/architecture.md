@@ -1,6 +1,6 @@
 # Architecture
 
-Solid lines show what is built. Dashed lines show planned integrations. Decisions are recorded in [adr/](adr/).
+Decisions are recorded in [adr/](adr/).
 
 ## System context
 
@@ -14,7 +14,7 @@ flowchart LR
   user -->|HTTPS| app
   app -->|Maps JavaScript API, browser| gmaps
   app -->|Places and Routes, server, when configured| gmaps
-  app -.->|Responses API, server| openai
+  app -->|Responses API, server, when configured| openai
 ```
 
 ## Containers
@@ -38,10 +38,10 @@ flowchart TB
   web -->|REST and JSON, session cookie| proxy --> api
   api -->|SQL as nav_app, DML only| db
   web -->|referrer-restricted key| maps
-  api -.-> ai
-  ai -.->|validated tool calls| api
+  api --> ai
+  ai -->|validated tool calls| api
   api -->|server key, or offline sample provider| maps
-  ai -.->|server key| model
+  ai -->|server key, or offline rule-based planner| model
 ```
 
 `@app/contracts` is compiled into both the web app and the API, so each side validates the same shapes.
@@ -68,15 +68,65 @@ sequenceDiagram
   A-->>W: Trip summary
 ```
 
-| Endpoint                           | Purpose                                    |
-| ---------------------------------- | ------------------------------------------ |
-| `POST`, `DELETE /api/session`      | Start or resume a session; delete all data |
-| `POST /api/places/search`          | Search by name, address or category        |
-| `POST /api/routes`                 | Route and arrival times for ordered stops  |
-| `GET`, `POST`, `DELETE /api/trips` | List, save or delete all trips             |
-| `GET`, `DELETE /api/trips/:tripId` | Read or delete one trip                    |
+| Endpoint                           | Purpose                                            |
+| ---------------------------------- | -------------------------------------------------- |
+| `POST`, `DELETE /api/session`      | Start or resume a session; delete all data         |
+| `POST /api/places/search`          | Search by name, address or category                |
+| `POST /api/planner`                | Turn a message into a question or a suggested trip |
+| `POST /api/routes`                 | Route and arrival times for ordered stops          |
+| `GET`, `POST`, `DELETE /api/trips` | List, save or delete all trips                     |
+| `GET`, `DELETE /api/trips/:tripId` | Read or delete one trip                            |
 
 Saved trips hold place IDs only; see [ADR-0004](adr/0004-store-place-references.md).
+
+## Planning with the assistant
+
+```mermaid
+sequenceDiagram
+  participant W as Web app
+  participant O as Orchestrator
+  participant L as Model provider
+  participant M as Mapping provider
+  W->>O: POST /api/planner: message, start, current stops
+  loop At most 5 model calls within 10 seconds
+    O->>L: Instructions, conversation, allowed tools
+    L-->>O: Tool calls
+    O->>O: Validate name and arguments
+    O->>M: Search places
+    M-->>O: Places, kept on the server
+    O->>L: Place references, names and addresses
+  end
+  alt A place is ambiguous or information is missing
+    O-->>W: Question with options
+  else The proposal passes validation
+    O->>M: Compute route
+    O-->>W: Suggested trip
+    W->>W: Applied only when the user accepts
+  else A limit is reached or a provider fails
+    O-->>W: Places found, continue manually
+  end
+```
+
+```mermaid
+stateDiagram-v2
+  [*] --> understanding
+  understanding --> resolving
+  understanding --> validating
+  understanding --> clarifying
+  resolving --> resolving
+  resolving --> validating
+  resolving --> clarifying
+  validating --> resolving: proposal rejected
+  validating --> validating: proposal rejected
+  validating --> clarifying: user must choose
+  validating --> planning
+  planning --> confirming
+  planning --> clarifying: no route
+  clarifying --> [*]
+  confirming --> [*]
+```
+
+Every state before `clarifying` and `confirming` can also move to `failed`. Each turn records its states, tool names, tokens, model and latency in `evaluation_events`, without messages or places. The reasons for this design are in [ADR-0006](adr/0006-server-enforced-planner.md).
 
 ## Database
 
