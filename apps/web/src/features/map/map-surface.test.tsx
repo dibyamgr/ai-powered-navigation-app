@@ -12,7 +12,7 @@ it.each([
   render(
     <MapSurface
       center={{ lat: 47.56, lng: -52.71 }}
-      stops={[{ id: '1', name: 'Stop', location: { lat: 47.56, lng: -52.72 } }]}
+      stops={[{ id: '1', name: 'Stop', index: 0, location: { lat: 47.56, lng: -52.72 } }]}
       isPicking={false}
       hasGoogleContent={hasGoogleContent}
       onCenterChange={() => undefined}

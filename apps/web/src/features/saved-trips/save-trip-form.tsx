@@ -37,7 +37,7 @@ export function SaveTripForm({ request }: { request: RouteRequest }) {
           }}
           className="border-line hover:border-ink-soft min-h-11 min-w-0 flex-1 rounded-lg border bg-white px-3"
         />
-        <Button type="submit" disabled={save.isPending}>
+        <Button type="submit" variant="secondary" disabled={save.isPending}>
           Save trip
         </Button>
       </div>

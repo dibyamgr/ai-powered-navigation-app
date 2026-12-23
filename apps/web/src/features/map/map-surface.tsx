@@ -9,6 +9,8 @@ export interface MapStop {
   id: string;
   location: LatLng;
   name: string;
+  /** Zero-based number in the whole trip. */
+  index: number;
 }
 
 export interface MapSurfaceProps {
@@ -16,6 +18,8 @@ export interface MapSurfaceProps {
   start?: LatLng | undefined;
   stops: MapStop[];
   route?: RoutePlan | undefined;
+  /** Set while driving. The map then follows it instead of showing the whole route. */
+  position?: LatLng | undefined;
   onCenterChange: (center: LatLng) => void;
 }
 

@@ -7,11 +7,12 @@ import {
   useApiLoadingStatus,
   useMap,
 } from '@vis.gl/react-google-maps';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 import type { LatLng } from '@app/contracts';
 
-import { StartPin, StopPin } from './map-pins';
+import { Button } from '../../components/button';
+import { PositionPin, StartPin, StopPin } from './map-pins';
 import type { MapSurfaceProps } from './map-surface';
 import { useRevealedPath } from './use-revealed-path';
 
@@ -19,6 +20,9 @@ const FIT_MARGIN = 64;
 /** Space taken by the floating trip panel, which overlaps the map from this width up. */
 const PANEL_BREAKPOINT = 768;
 const PANEL_SPACE = 440;
+const DRIVING_ZOOM = 16;
+/** Width of the world in pixels at zoom level 0. */
+const WORLD_PIXELS = 256;
 
 interface GoogleMapSurfaceProps extends MapSurfaceProps {
   apiKey: string;
@@ -33,9 +37,19 @@ export function GoogleMapSurface({
   start,
   stops,
   route,
+  position,
   onCenterChange,
   onLoadFailure,
 }: GoogleMapSurfaceProps) {
+  const [isFollowing, setIsFollowing] = useState(true);
+  const isDriving = position !== undefined;
+  // Each drive begins by following, even if the last one ended with the map moved away.
+  const [wasDriving, setWasDriving] = useState(isDriving);
+  if (isDriving !== wasDriving) {
+    setWasDriving(isDriving);
+    setIsFollowing(true);
+  }
+
   return (
     <APIProvider apiKey={apiKey}>
       <LoadFailureWatcher onLoadFailure={onLoadFailure} />
@@ -49,6 +63,9 @@ export function GoogleMapSurface({
         fullscreenControl={false}
         cameraControl={false}
         zoomControl
+        onDragstart={() => {
+          setIsFollowing(false);
+        }}
         onCenterChanged={(event) => {
           onCenterChange(event.detail.center);
         }}
@@ -57,7 +74,7 @@ export function GoogleMapSurface({
         {route && (
           <>
             <RouteLine path={route.path} />
-            <FitToPath path={route.path} />
+            {!isDriving && <FitToPath path={route.path} />}
           </>
         )}
         {start && (
@@ -65,12 +82,36 @@ export function GoogleMapSurface({
             <StartPin />
           </AdvancedMarker>
         )}
-        {stops.map((stop, index) => (
+        {position && (
+          <>
+            {isFollowing && <FollowPosition position={position} />}
+            <AdvancedMarker
+              position={position}
+              title="Your position"
+              anchorLeft="-50%"
+              anchorTop="-50%"
+              zIndex={10}
+            >
+              <PositionPin />
+            </AdvancedMarker>
+          </>
+        )}
+        {stops.map((stop) => (
           <AdvancedMarker key={stop.id} position={stop.location} title={stop.name}>
-            <StopPin index={index} />
+            <StopPin index={stop.index} />
           </AdvancedMarker>
         ))}
       </Map>
+      {isDriving && !isFollowing && (
+        <Button
+          className="shadow-panel absolute top-4 right-4"
+          onClick={() => {
+            setIsFollowing(true);
+          }}
+        >
+          Follow my position
+        </Button>
+      )}
     </APIProvider>
   );
 }
@@ -101,6 +142,22 @@ function FollowStart({
   useEffect(() => {
     if (map && start && !isRouteShown) map.panTo(start);
   }, [map, start, isRouteShown]);
+  return null;
+}
+
+/** Keeps the position centred in the part of the map that the panel leaves free. */
+function FollowPosition({ position }: { position: LatLng }) {
+  const map = useMap();
+  useEffect(() => {
+    map?.setZoom(DRIVING_ZOOM);
+  }, [map]);
+  useEffect(() => {
+    if (!map) return;
+    const isPanelOverMap = map.getDiv().clientWidth >= PANEL_BREAKPOINT;
+    const degreesPerPixel = 360 / (WORLD_PIXELS * 2 ** (map.getZoom() ?? DRIVING_ZOOM));
+    const shift = isPanelOverMap ? (PANEL_SPACE / 2) * degreesPerPixel : 0;
+    map.panTo({ lat: position.lat, lng: position.lng - shift });
+  }, [map, position]);
   return null;
 }
 
