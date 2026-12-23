@@ -3,7 +3,10 @@ import { z } from 'zod';
 import { DataSourceSchema } from './place';
 import { RouteRequestSchema } from './route';
 
-export const SaveTripRequestSchema = RouteRequestSchema.extend({
+/** A deadline belongs to one journey, so it is not kept with a trip that can be reused. */
+const ReusableRouteSchema = RouteRequestSchema.omit({ arriveBy: true });
+
+export const SaveTripRequestSchema = ReusableRouteSchema.extend({
   title: z.string().trim().min(1).max(80),
 });
 
@@ -17,7 +20,7 @@ export const TripSummarySchema = z.object({
 /** Holds place references only; names and routes are looked up again when a trip is opened. */
 export const SavedTripSchema = TripSummarySchema.extend({
   source: DataSourceSchema,
-  route: RouteRequestSchema,
+  route: ReusableRouteSchema,
 });
 
 export const TripListSchema = z.object({ trips: z.array(TripSummarySchema) });

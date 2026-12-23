@@ -1,7 +1,8 @@
-import type { Place, RouteOrigin, RoutePlan, RouteRequest } from '@app/contracts';
+import type { DeadlineCheck, Place, RouteOrigin, RoutePlan, RouteRequest } from '@app/contracts';
 
 import { AppError } from '../../../platform/http/errors';
 import type { MappingProvider } from '../../places/application/mapping-provider';
+import { bestAlternatives, removalCandidates, slackSeconds } from '../domain/deadline';
 import { buildSchedule } from '../domain/schedule';
 
 export class RouteService {
@@ -21,11 +22,45 @@ export class RouteService {
       return { category, durationMinutes, place };
     });
 
-    return this.planBetween(origin, stops);
+    return this.planBetween(origin, stops, request.arriveBy);
   }
 
   /** Plans between places already returned by the provider, without looking them up again. */
-  async planBetween(origin: RoutePlan['origin'], stops: RoutePlan['stops']): Promise<RoutePlan> {
+  async planBetween(
+    origin: RoutePlan['origin'],
+    stops: RoutePlan['stops'],
+    arriveBy?: string,
+  ): Promise<RoutePlan> {
+    const plan = await this.schedule(origin, stops);
+    if (!arriveBy) return plan;
+    return { ...plan, deadline: await this.checkDeadline(plan, arriveBy) };
+  }
+
+  private async checkDeadline(plan: RoutePlan, at: string): Promise<DeadlineCheck> {
+    const slack = slackSeconds(arrivalOf(plan), at);
+    if (slack >= 0) return { at, slackSeconds: slack, alternatives: [] };
+
+    const options = await Promise.all(
+      removalCandidates(plan.stops).map(async (removeStops) => {
+        try {
+          const stops = plan.stops.filter((_stop, index) => !removeStops.includes(index));
+          const arriveAt = arrivalOf(await this.schedule(plan.origin, stops));
+          return [{ removeStops, arriveAt, slackSeconds: slackSeconds(arriveAt, at) }];
+        } catch (error) {
+          // The trip itself is planned, so a suggestion that cannot be calculated is left out.
+          if (error instanceof AppError) return [];
+          throw error;
+        }
+      }),
+    );
+    const sooner = options.flat().filter((option) => option.slackSeconds > slack);
+    return { at, slackSeconds: slack, alternatives: bestAlternatives(sooner) };
+  }
+
+  private async schedule(
+    origin: RoutePlan['origin'],
+    stops: RoutePlan['stops'],
+  ): Promise<RoutePlan> {
     const route = await this.maps.computeRoute([
       origin.location,
       ...stops.map((stop) => stop.place.location),
@@ -67,3 +102,5 @@ export class RouteService {
     return place;
   }
 }
+
+const arrivalOf = ({ legs, departAt }: RoutePlan): string => legs.at(-1)?.arriveAt ?? departAt;

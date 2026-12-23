@@ -34,12 +34,31 @@ export const RouteRequestSchema = z.object({
     .array(RouteStopSchema)
     .min(1)
     .max(MAX_STOPS + 1),
+  /** Latest arrival at the destination. */
+  arriveBy: z.iso.datetime({ offset: true }).optional(),
 });
 
 export const RouteLegSchema = z.object({
   distanceMeters: z.number().int().nonnegative(),
   travelSeconds: z.number().int().nonnegative(),
   arriveAt: z.iso.datetime(),
+});
+
+const slackSeconds = z.number().int();
+
+export const DeadlineCheckSchema = z.object({
+  at: z.iso.datetime({ offset: true }),
+  /** Time left on arrival; negative when late. */
+  slackSeconds,
+  /** Calculated routes that arrive sooner. Empty when the trip is on time. */
+  alternatives: z.array(
+    z.object({
+      /** Positions in `stops` that this route leaves out. */
+      removeStops: z.array(z.number().int().nonnegative()).min(1),
+      arriveAt: z.iso.datetime(),
+      slackSeconds,
+    }),
+  ),
 });
 
 export const RoutePlanSchema = z.object({
@@ -54,6 +73,8 @@ export const RoutePlanSchema = z.object({
   travelSeconds: z.number().int().nonnegative(),
   /** Travel plus visits, up to arrival at the destination. */
   totalSeconds: z.number().int().nonnegative(),
+  /** Present when the request had an arrival deadline. */
+  deadline: DeadlineCheckSchema.optional(),
 });
 
 export type PlaceSearchRequest = z.infer<typeof PlaceSearchRequestSchema>;
@@ -62,4 +83,5 @@ export type RouteOrigin = z.infer<typeof RouteOriginSchema>;
 export type RouteStop = z.infer<typeof RouteStopSchema>;
 export type RouteRequest = z.infer<typeof RouteRequestSchema>;
 export type RouteLeg = z.infer<typeof RouteLegSchema>;
+export type DeadlineCheck = z.infer<typeof DeadlineCheckSchema>;
 export type RoutePlan = z.infer<typeof RoutePlanSchema>;
