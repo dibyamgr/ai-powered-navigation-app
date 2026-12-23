@@ -2,10 +2,12 @@ import { useMutation } from '@tanstack/react-query';
 import { MotionConfig } from 'motion/react';
 import { useState } from 'react';
 
-import type { LatLng, TripSummary } from '@app/contracts';
+import type { LatLng, RoutePlan, TripSummary } from '@app/contracts';
 
 import { Button } from '../components/button';
 import { ErrorNotice } from '../components/error-notice';
+import { AssistantPanel } from '../features/assistant/assistant-panel';
+import { useAssistant } from '../features/assistant/use-assistant';
 import { StartPointPanel } from '../features/location/start-point-panel';
 import { StartRow } from '../features/location/start-row';
 import { useStartPoint } from '../features/location/use-start-point';
@@ -76,6 +78,20 @@ export function App() {
 
   const near = start.point?.location ?? center;
   const { stops, route, request } = planner;
+  const assistant = useAssistant({ start: start.point, stops, near });
+
+  // Hides the actions of the current trip while its replacement awaits a decision.
+  const isReviewing = assistant.reply?.type === 'proposal';
+
+  const acceptProposal = (proposed: RoutePlan) => {
+    const { location, place } = proposed.origin;
+    // Without a place, the proposal began at the start point that is already set.
+    const from = place ? { source: 'place' as const, location, place } : start.point;
+    if (!from) return;
+    if (from !== start.point) start.choose(from);
+    planner.adoptRoute(from, proposed);
+    assistant.dismiss();
+  };
   const sources = [
     ...stops.map((stop) => stop.place.source),
     start.point?.source === 'place' ? start.point.place.source : undefined,
@@ -136,7 +152,18 @@ export function App() {
                     Sample data: these places are invented and travel times are estimates.
                   </p>
                 )}
-                <div>
+                {!isPicking && (
+                  <AssistantPanel
+                    assistant={assistant}
+                    hasStart={start.point !== undefined}
+                    hasStops={stops.length > 0}
+                    onAccept={acceptProposal}
+                    onAddPlace={(place) => {
+                      planner.dispatch({ type: 'added', place, category: 'other' });
+                    }}
+                  />
+                )}
+                <div className={isPicking ? undefined : 'border-line border-t pt-5'}>
                   <StartRow
                     point={start.point}
                     route={route}
@@ -204,7 +231,7 @@ export function App() {
             )}
           </div>
 
-          {view === 'plan' && !isPicking && stops.length > 0 && (
+          {view === 'plan' && !isPicking && !isReviewing && stops.length > 0 && (
             <footer className="border-line shrink-0 space-y-3 border-t p-5">
               {!start.point && <p className="text-sm">Set your start point to see the route.</p>}
               {planner.error && <ErrorNotice error={planner.error} />}
