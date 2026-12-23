@@ -11,6 +11,8 @@ import { GoogleAttribution } from '../places/place-search';
 import { DeadlineOptions, DeadlineStatus } from '../trip/deadline-notice';
 import type { TripRevision } from '../trip/deadline-notice';
 import { StopNumber } from '../trip/stop-number';
+import { VoiceButton, VoiceStatus } from '../voice/voice-controls';
+import { useVoice } from '../voice/use-voice';
 import type { useAssistant } from './use-assistant';
 
 const MAX_LENGTH = 500;
@@ -35,6 +37,7 @@ export function AssistantPanel({
 }: AssistantPanelProps) {
   const inputId = useId();
   const { text, setText, send, reply, isPending, error } = assistant;
+  const voice = useVoice({ assistant, onAccept });
 
   return (
     <section aria-label="Trip assistant" className="space-y-4">
@@ -71,6 +74,7 @@ export function AssistantPanel({
             }}
             className="min-w-0 flex-1 resize-none px-1.5 py-1 outline-none"
           />
+          <VoiceButton voice={voice} isDisabled={isPending} />
           <Button
             type="submit"
             aria-label="Send"
@@ -82,7 +86,7 @@ export function AssistantPanel({
         </div>
         <p id={`${inputId}-hint`} className="text-ink-soft mt-1.5 text-sm">
           {!hasStops && 'For example: get gas, then go to the Avalon Mall by 4:30. '}
-          Your message and place names are processed by an AI service.
+          Your message, voice and place names are processed by an AI service.
         </p>
         {!hasStops && !reply && text === '' && (
           <ul aria-label="Examples" className="mt-3 flex flex-wrap gap-2">
@@ -103,6 +107,7 @@ export function AssistantPanel({
         )}
       </form>
 
+      <VoiceStatus voice={voice} />
       <div role="status">
         {isPending && (
           <p className="text-ai animate-pulse text-sm font-semibold motion-reduce:animate-none">

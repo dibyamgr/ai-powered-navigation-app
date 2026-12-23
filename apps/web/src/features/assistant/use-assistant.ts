@@ -33,10 +33,14 @@ export function useAssistant({ start, stops, arriveBy, getNear }: Trip) {
     },
   });
 
-  const send = (message: string, chosenPlaceId?: string) => {
+  const send = (
+    message: string,
+    chosenPlaceId?: string,
+    onReply?: (reply: PlannerReply) => void,
+  ) => {
     if (message.trim() === '' || asking.isPending) return;
     setReply(undefined);
-    asking.mutate({
+    const body: PlannerRequest = {
       message,
       chosenPlaceId,
       conversationId,
@@ -51,7 +55,8 @@ export function useAssistant({ start, stops, arriveBy, getNear }: Trip) {
             category,
             durationMinutes,
           })),
-    });
+    };
+    asking.mutate(body, { onSuccess: onReply });
   };
 
   return {

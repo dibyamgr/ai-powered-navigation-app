@@ -22,16 +22,20 @@ export async function apiRequest<T extends z.ZodType>(
 ): Promise<z.infer<T>> {
   let response: Response;
   let payload: unknown;
+  // A recording carries its own content type.
+  const isBlob = init.body instanceof Blob;
   try {
     response = await fetch(`${BASE_URL}${path}`, {
       method: init.method ?? 'GET',
       credentials: 'include',
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       headers: {
-        ...(init.body !== undefined && { 'Content-Type': 'application/json' }),
+        ...(init.body !== undefined && !isBlob && { 'Content-Type': 'application/json' }),
         ...init.headers,
       },
-      ...(init.body !== undefined && { body: JSON.stringify(init.body) }),
+      ...(init.body !== undefined && {
+        body: init.body instanceof Blob ? init.body : JSON.stringify(init.body),
+      }),
     });
     payload = response.status === 204 ? undefined : await response.json();
   } catch {
