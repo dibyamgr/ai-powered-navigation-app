@@ -73,4 +73,5 @@ Single source of progress. A box is ticked only when the work is merged and its 
 ## M9 Deployment and documentation
 
 - [ ] Managed PostgreSQL, web and API deployments, smoke tests
-- [ ] README, architecture and AI design note, security and privacy note, OpenAPI, evaluation results, contributions
+- [x] README, architecture and AI design note, security and privacy note, API reference, evaluation results
+- [ ] Contributions: the author's own implementation and verification
