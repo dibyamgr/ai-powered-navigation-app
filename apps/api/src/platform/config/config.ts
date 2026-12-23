@@ -16,8 +16,8 @@ const EnvSchema = z
     SESSION_SECRET: z.string().min(32, 'must be at least 32 characters'),
     MAPS_PROVIDER: z.enum(['fake', 'google']).default('fake'),
     GOOGLE_MAPS_SERVER_KEY: optionalSecret,
-    AI_PROVIDER: z.enum(['fake', 'anthropic']).default('fake'),
-    ANTHROPIC_API_KEY: optionalSecret,
+    AI_PROVIDER: z.enum(['fake', 'openai']).default('fake'),
+    OPENAI_API_KEY: optionalSecret,
   })
   .superRefine((env, ctx) => {
     const requireKey = (path: string, message: string) => {
@@ -26,8 +26,8 @@ const EnvSchema = z
     if (env.MAPS_PROVIDER === 'google' && !env.GOOGLE_MAPS_SERVER_KEY) {
       requireKey('GOOGLE_MAPS_SERVER_KEY', 'is required when MAPS_PROVIDER=google');
     }
-    if (env.AI_PROVIDER === 'anthropic' && !env.ANTHROPIC_API_KEY) {
-      requireKey('ANTHROPIC_API_KEY', 'is required when AI_PROVIDER=anthropic');
+    if (env.AI_PROVIDER === 'openai' && !env.OPENAI_API_KEY) {
+      requireKey('OPENAI_API_KEY', 'is required when AI_PROVIDER=openai');
     }
   });
 

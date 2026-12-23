@@ -17,7 +17,7 @@ describe('loadConfig', () => {
   it.each([
     ['SESSION_SECRET', { SESSION_SECRET: 'short-secret-value' }],
     ['GOOGLE_MAPS_SERVER_KEY', { MAPS_PROVIDER: 'google', GOOGLE_MAPS_SERVER_KEY: '' }],
-    ['ANTHROPIC_API_KEY', { AI_PROVIDER: 'anthropic' }],
+    ['OPENAI_API_KEY', { AI_PROVIDER: 'openai' }],
   ])('names %s when it is invalid', (name, env) => {
     expect(() => loadConfig({ ...valid, ...env })).toThrow(name);
   });
