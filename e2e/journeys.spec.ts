@@ -85,6 +85,20 @@ test('plans, saves, reopens and deletes a trip without AI', async ({ page }) => 
   await expect(page.getByText(/Trips you save appear here/)).toBeVisible();
 });
 
+test('answers a local question with its source, or declines', async ({ page }) => {
+  await page.goto('/');
+  await describeTrip(page, 'Is street parking free on Sunday?');
+  const answer = page.getByRole('group', { name: 'Answer' });
+  await expect(answer.getByRole('link', { name: /City of St. John's/ }).first()).toBeVisible();
+  await answer.getByText('Show the note').first().click();
+  await expect(answer.getByText(/enforced Monday to Friday/).last()).toBeVisible();
+  await expectAccessible(page);
+  await expectNoSidewaysScroll(page);
+
+  await describeTrip(page, 'Does the Zanzibar Palace have elevators?');
+  await expect(page.getByText(/I will not guess/)).toBeVisible();
+});
+
 test('deletes everything about the visitor on request', async ({ page }) => {
   await page.goto('/');
   await button(page, 'Saved trips').click();

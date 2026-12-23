@@ -32,6 +32,16 @@ export const PlannerRequestSchema = z.object({
 
 const conversationId = z.uuid();
 
+/** Reviewed note that an answer relies on. */
+export const NoteSchema = z.object({
+  title: z.string(),
+  /** Left out of an outdated note, so that it cannot be mistaken for current advice. */
+  passage: z.string().optional(),
+  publisher: z.string(),
+  url: z.url({ protocol: /^https$/ }),
+  asOf: z.iso.date(),
+});
+
 export const PlannerReplySchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('question'),
@@ -52,6 +62,15 @@ export const PlannerReplySchema = z.discriminatedUnion('type', [
     simulated: z.boolean(),
   }),
   z.object({
+    type: z.literal('answer'),
+    conversationId,
+    /** `noEvidence` and `outdated` mean that the question was deliberately not answered. */
+    status: z.enum(['answered', 'noEvidence', 'outdated']),
+    text: z.string(),
+    notes: z.array(NoteSchema),
+    simulated: z.boolean(),
+  }),
+  z.object({
     type: z.literal('unavailable'),
     conversationId,
     text: z.string(),
@@ -61,4 +80,5 @@ export const PlannerReplySchema = z.discriminatedUnion('type', [
 ]);
 
 export type PlannerRequest = z.infer<typeof PlannerRequestSchema>;
+export type Note = z.infer<typeof NoteSchema>;
 export type PlannerReply = z.infer<typeof PlannerReplySchema>;

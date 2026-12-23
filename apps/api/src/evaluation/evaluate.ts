@@ -4,6 +4,7 @@ import { parseArgs } from 'node:util';
 
 import { PLANNER_PROMPT_VERSION } from '../ai/prompts/planner-prompt';
 import { OpenAiModelProvider } from '../ai/providers/openai-model-provider';
+import { OpenAiTextEmbedder } from '../ai/providers/openai-text-embedder';
 import { createLogger } from '../platform/logging/logger';
 import { CASES } from './cases';
 import { summarize, toMarkdown } from './report';
@@ -28,6 +29,7 @@ const { OPENAI_API_KEY } = process.env;
 if (!OPENAI_API_KEY) throw new Error('OPENAI_API_KEY is required for the live evaluation');
 
 const model = new OpenAiModelProvider(OPENAI_API_KEY, values.model);
+const embedder = new OpenAiTextEmbedder(OPENAI_API_KEY);
 const logger = createLogger('silent');
 const cases = CASES.filter(({ id }) => !values.only || values.only.split(',').includes(id));
 const results = cases.map((item): CaseResult => ({ item, runs: [] }));
@@ -41,7 +43,7 @@ const keepAlive = setInterval(() => undefined, 1_000);
 await Promise.all(
   Array.from({ length: Number(values.parallel) }, async () => {
     for (let next = queue.shift(); next; next = queue.shift()) {
-      const run = await runCase(next.item, model, logger);
+      const run = await runCase(next.item, model, embedder, logger);
       next.runs.push(run);
       if (run.problems.length > 0) {
         process.stdout.write(`${run.id} failed: ${run.problems.join('; ')}\n`);

@@ -13,10 +13,15 @@ import type { TripRevision } from '../trip/deadline-notice';
 import { StopNumber } from '../trip/stop-number';
 import { VoiceButton, VoiceStatus } from '../voice/voice-controls';
 import { useVoice } from '../voice/use-voice';
+import { NoteAnswer } from './note-answer';
 import type { useAssistant } from './use-assistant';
 
 const MAX_LENGTH = 500;
-const EXAMPLES = ['Coffee, then a pharmacy', 'Groceries, then home by 6 pm'];
+const EXAMPLES = [
+  'Coffee, then a pharmacy',
+  'Groceries, then home by 6 pm',
+  'Is street parking free on Sunday?',
+];
 
 interface AssistantPanelProps {
   assistant: ReturnType<typeof useAssistant>;
@@ -111,7 +116,7 @@ export function AssistantPanel({
       <div role="status">
         {isPending && (
           <p className="text-ai animate-pulse text-sm font-semibold motion-reduce:animate-none">
-            Finding places and planning your route…
+            Working on it…
           </p>
         )}
       </div>
@@ -185,6 +190,8 @@ function Reply({ reply, hasStart, onSend, onDismiss, onAccept, onRevise, onAddPl
           onDismiss={onDismiss}
         />
       );
+    case 'answer':
+      return <NoteAnswer answer={reply} onDismiss={onDismiss} />;
     case 'unavailable':
       return (
         <div className="bg-ai-soft space-y-3 rounded-2xl p-4">

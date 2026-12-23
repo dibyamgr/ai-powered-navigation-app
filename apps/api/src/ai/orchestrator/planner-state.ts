@@ -1,21 +1,25 @@
 export type PlannerState =
   | 'understanding'
   | 'resolving'
+  | 'retrieving'
   | 'validating'
   | 'planning'
   | 'clarifying'
   | 'confirming'
+  | 'answering'
   | 'failed';
 
-/** `clarifying`, `confirming` and `failed` end a turn. Saving is a separate user action. */
+/** `clarifying`, `confirming`, `answering` and `failed` end a turn. Saving is a separate user action. */
 const TRANSITIONS: Record<PlannerState, readonly PlannerState[]> = {
-  understanding: ['resolving', 'validating', 'clarifying', 'failed'],
-  resolving: ['resolving', 'validating', 'clarifying', 'failed'],
+  understanding: ['resolving', 'retrieving', 'validating', 'clarifying', 'failed'],
+  resolving: ['resolving', 'retrieving', 'validating', 'clarifying', 'failed'],
+  retrieving: ['resolving', 'retrieving', 'validating', 'clarifying', 'answering', 'failed'],
   // A rejected proposal returns to the model, which can search again or correct it.
-  validating: ['resolving', 'validating', 'planning', 'clarifying', 'failed'],
+  validating: ['resolving', 'retrieving', 'validating', 'planning', 'clarifying', 'failed'],
   planning: ['confirming', 'clarifying', 'failed'],
   clarifying: [],
   confirming: [],
+  answering: [],
   failed: [],
 };
 

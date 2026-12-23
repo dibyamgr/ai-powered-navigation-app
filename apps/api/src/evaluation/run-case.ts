@@ -4,6 +4,9 @@ import type { PlannerReply } from '@app/contracts';
 
 import { ConversationStore } from '../ai/orchestrator/conversation';
 import { PlannerService } from '../ai/orchestrator/planner-service';
+import { LocalKnowledge } from '../ai/retrieval/local-knowledge';
+import { LOCAL_NOTES } from '../ai/retrieval/local-notes';
+import type { TextEmbedder } from '../ai/retrieval/text-embedder';
 import type { ModelProvider } from '../ai/providers/model-provider';
 import type { PlannerLogEntry } from '../ai/telemetry/planner-log';
 import { RouteService } from '../modules/routing/application/route-service';
@@ -29,6 +32,7 @@ export interface CaseRun {
 export async function runCase(
   item: EvaluationCase,
   model: ModelProvider,
+  embedder: TextEmbedder,
   logger: Logger,
 ): Promise<CaseRun> {
   const maps = item.maps?.() ?? evaluationPlaces();
@@ -38,6 +42,7 @@ export async function runCase(
     model: item.script ? new ScriptedModel(item.script) : model,
     maps,
     routes: new RouteService(maps, now),
+    knowledge: new LocalKnowledge(item.notes ?? LOCAL_NOTES, embedder),
     conversations: new ConversationStore(),
     log: {
       record: (entry) => {

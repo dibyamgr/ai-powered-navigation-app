@@ -65,6 +65,10 @@ export function toSpeech(reply: PlannerReply): string {
       return reply.route.deadline && reply.route.deadline.slackSeconds < 0
         ? 'This trip would be late. You can see what would help. Say yes to use it anyway, or tell me what to change.'
         : 'Your trip is ready. Say yes to use it, or tell me what to change.';
+    case 'answer':
+      return reply.status === 'answered'
+        ? 'I found an answer. You can read it on the screen, with its source.'
+        : 'I have no reliable note about that.';
     case 'unavailable':
       return 'I could not plan that. You can still plan the trip by hand.';
   }
