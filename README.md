@@ -2,11 +2,11 @@
 
 A multi-stop navigation platform that turns a plain-language travel request into a verified, feasible route.
 
-**Status:** in development. You can search for places, plan a multi-stop route with arrival times, and save, reopen and delete trips. This has been tested with built-in sample places; the Google Maps integration has not yet been run against the live service. AI planning and live navigation are not built yet. See the [checklist](docs/checklist.md).
+**Status:** in development. You can search for places, plan a multi-stop route with arrival times, and save, reopen and delete trips. It runs on live Google Maps, or on built-in sample places without any keys. AI planning and live navigation are not built yet. See the [checklist](docs/checklist.md).
 
 ## Stack
 
-React, Vite, TypeScript, Tailwind CSS and TanStack Query · Node.js, Express, Drizzle ORM and PostgreSQL · Zod contracts shared by both · Vitest, Supertest, Docker Compose and GitHub Actions
+React, Vite, TypeScript, Tailwind CSS, Motion and TanStack Query · Node.js, Express, Drizzle ORM and PostgreSQL · Zod contracts shared by both · Vitest, Supertest, Docker Compose and GitHub Actions
 
 ## Run locally
 
