@@ -9,6 +9,7 @@ import { ConversationStore } from '../ai/orchestrator/conversation';
 import { PlannerService } from '../ai/orchestrator/planner-service';
 import { FakeModelProvider } from '../ai/providers/fake-model-provider';
 import type { ModelProvider } from '../ai/providers/model-provider';
+import { FakeTranscriptionProvider } from '../ai/providers/transcription-provider';
 import { DrizzlePlannerLog } from '../ai/telemetry/planner-log';
 import { createApp } from '../app';
 import type { AppDependencies } from '../app';
@@ -58,6 +59,7 @@ export function createTestApi() {
         timeoutMs,
         now: () => now,
       }),
+      speech: new FakeTranscriptionProvider(),
       trips: new TripService(new DrizzleTripRepository(db), maps.source),
       checkDatabase: () => Promise.resolve(),
       webOrigins: [WEB_ORIGIN],
