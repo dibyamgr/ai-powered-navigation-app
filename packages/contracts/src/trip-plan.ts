@@ -16,6 +16,18 @@ export const StopCategorySchema = z.enum([
   'other',
 ]);
 
+/** Typical visit lengths, used until the user gives one. */
+export const DEFAULT_VISIT_MINUTES: Record<z.infer<typeof StopCategorySchema>, number> = {
+  fuel: 5,
+  charging: 30,
+  pharmacy: 10,
+  coffee: 10,
+  food: 40,
+  grocery: 25,
+  parking: 5,
+  other: 15,
+};
+
 export const OriginSchema = z.object({
   location: LatLngSchema,
   source: z.enum(['device', 'manual']),

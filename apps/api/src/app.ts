@@ -3,6 +3,8 @@ import type { Express } from 'express';
 import helmet from 'helmet';
 import type { Logger } from 'pino';
 
+import type { PlannerService } from './ai/orchestrator/planner-service';
+import { createPlannerRouter } from './ai/presentation/planner-router';
 import { createHealthRouter } from './modules/health/health-router';
 import type { MappingProvider } from './modules/places/application/mapping-provider';
 import { createPlaceRouter } from './modules/places/presentation/place-router';
@@ -24,6 +26,7 @@ export interface AppDependencies {
   maps: MappingProvider;
   routes: RouteService;
   trips: TripService;
+  planner: PlannerService;
   checkDatabase: () => Promise<unknown>;
   webOrigins: string[];
   secureCookies: boolean;
@@ -31,6 +34,8 @@ export interface AppDependencies {
   requestsPerMinute?: number;
   /** Tighter limit for endpoints that call the paid mapping provider. */
   mapRequestsPerMinute?: number;
+  /** Tightest limit, because one planner request makes several paid calls. */
+  plannerRequestsPerMinute?: number;
 }
 
 export function createApp(deps: AppDependencies): Express {
@@ -52,6 +57,8 @@ export function createApp(deps: AppDependencies): Express {
   app.use(['/api/places', '/api/routes'], requestLimit(deps.mapRequestsPerMinute ?? 40));
   app.use('/api/places', createPlaceRouter(deps.maps, authorize));
   app.use('/api/routes', createRouteRouter(deps.routes, authorize));
+  app.use('/api/planner', requestLimit(deps.plannerRequestsPerMinute ?? 10));
+  app.use('/api/planner', createPlannerRouter(deps.planner, authorize));
   app.use('/api/trips', createTripRouter(deps.trips, authorize));
 
   app.use(notFoundHandler);

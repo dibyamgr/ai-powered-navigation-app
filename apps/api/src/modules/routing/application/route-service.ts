@@ -21,6 +21,11 @@ export class RouteService {
       return { category, durationMinutes, place };
     });
 
+    return this.planBetween(origin, stops);
+  }
+
+  /** Plans between places already returned by the provider, without looking them up again. */
+  async planBetween(origin: RoutePlan['origin'], stops: RoutePlan['stops']): Promise<RoutePlan> {
     const route = await this.maps.computeRoute([
       origin.location,
       ...stops.map((stop) => stop.place.location),
@@ -44,13 +49,13 @@ export class RouteService {
     };
   }
 
-  private async resolveOrigin(origin: RouteOrigin): Promise<RoutePlan['origin']> {
+  async resolveOrigin(origin: RouteOrigin): Promise<RoutePlan['origin']> {
     if (origin.source !== 'place') return { location: origin.location };
     const place = await this.resolvePlace(origin.placeId);
     return { location: place.location, place };
   }
 
-  private async resolvePlace(placeId: string): Promise<Place> {
+  async resolvePlace(placeId: string): Promise<Place> {
     const place = await this.maps.findPlace(placeId);
     if (!place) {
       throw new AppError(

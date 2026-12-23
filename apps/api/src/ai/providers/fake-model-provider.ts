@@ -1,0 +1,81 @@
+import { z } from 'zod';
+
+import type { StopCategory } from '@app/contracts';
+
+import { CONTEXT_PREFIX } from '../prompts/planner-prompt';
+import type { ModelProvider, ModelReply, ModelRequest } from './model-provider';
+
+const KEYWORDS: [RegExp, StopCategory, string][] = [
+  [/\b(gas|fuel)\b/i, 'fuel', 'fuel'],
+  [/\bcharg(e|er|ing)\b/i, 'charging', 'charging'],
+  [/\b(pharmacy|prescription)\b/i, 'pharmacy', 'pharmacy'],
+  [/\bcoffee\b/i, 'coffee', 'coffee'],
+  [/\bgrocer(y|ies)\b/i, 'grocery', 'grocery'],
+];
+const DESTINATION = /\bto (?:the )?([\p{L}' ]+?)(?= and | with | then | stopping |[,.]|$)/iu;
+
+const ContextSchema = z.object({ currentStops: z.array(z.object({ placeRef: z.string() })) });
+const SearchOutputSchema = z.object({ places: z.array(z.object({ placeRef: z.string() })).min(1) });
+
+/** Offline stand-in that recognises a few phrases. It exercises the same tools as a real model. */
+export class FakeModelProvider implements ModelProvider {
+  readonly model = 'fake';
+  readonly isSimulated = true;
+
+  respond({ input }: ModelRequest): Promise<ModelReply> {
+    const outputs = input.flatMap((item) => (item.type === 'toolResult' ? [item.output] : []));
+    const said = input.flatMap((item) =>
+      item.type === 'message' && item.role === 'user' ? [item.text] : [],
+    );
+    const context = said.find((text) => text.startsWith(CONTEXT_PREFIX)) ?? '';
+    const { currentStops } = ContextSchema.parse(JSON.parse(context.slice(CONTEXT_PREFIX.length)));
+    const messages = said.filter((text) => text !== context);
+    // Without a trip yet, earlier messages still describe the one being planned.
+    const text = currentStops.length > 0 ? (messages.at(-1) ?? '') : messages.join('. ');
+    const destination = DESTINATION.exec(text)?.[1]?.trim();
+
+    if (outputs.length === 0) {
+      const searches = KEYWORDS.filter(([pattern]) => pattern.test(text)).map(
+        ([, category, query]) => ({ query, category, specific: false, nearRef: null }),
+      );
+      if (destination && !KEYWORDS.some(([pattern]) => pattern.test(destination))) {
+        searches.push({ query: destination, category: 'other', specific: true, nearRef: null });
+      }
+      if (searches.length === 0)
+        return call(['ask_user', { about: 'request', text: 'Where would you like to go?' }]);
+      return call(...searches.map((args): [string, object] => ['search_places', args]));
+    }
+
+    const picks = outputs.map((output) => SearchOutputSchema.safeParse(JSON.parse(output)));
+    if (picks.some((pick) => !pick.success)) {
+      return call([
+        'ask_user',
+        {
+          about: 'place',
+          text: 'I could not find one of those places. What else could it be called?',
+        },
+      ]);
+    }
+    const stops = picks.flatMap((pick) => pick.data?.places.slice(0, 1) ?? []);
+    if (!destination) stops.push(...currentStops);
+    return call([
+      'propose_trip',
+      {
+        startRef: null,
+        stops: stops.map(({ placeRef }) => ({ placeRef, durationMinutes: null })),
+        unsupported: [],
+      },
+    ]);
+  }
+}
+
+const call = (...calls: [string, object][]): Promise<ModelReply> =>
+  Promise.resolve({
+    calls: calls.map(([name, args]) => ({
+      id: crypto.randomUUID(),
+      name,
+      arguments: JSON.stringify(args),
+    })),
+    inputTokens: 0,
+    outputTokens: 0,
+  });

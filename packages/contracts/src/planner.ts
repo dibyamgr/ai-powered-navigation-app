@@ -1,0 +1,52 @@
+import { z } from 'zod';
+
+import { LatLngSchema } from './geo';
+import { PlaceSchema } from './place';
+import { RouteOriginSchema, RoutePlanSchema, RouteStopSchema } from './route';
+import { MAX_STOPS } from './trip-plan';
+
+export const PlannerRequestSchema = z.object({
+  /** Continues an earlier exchange; an unknown or expired ID starts a new one. */
+  conversationId: z.uuid().optional(),
+  message: z.string().trim().min(1).max(500),
+  /** Place picked from the options of the previous question. */
+  chosenPlaceId: PlaceSchema.shape.placeId.optional(),
+  origin: RouteOriginSchema.optional(),
+  /** Map centre, used to rank places while no start point is set. */
+  near: LatLngSchema.optional(),
+  /** Stops currently shown to the user, so that "add a pharmacy" edits them. */
+  stops: z.array(RouteStopSchema).max(MAX_STOPS + 1),
+});
+
+const conversationId = z.uuid();
+
+export const PlannerReplySchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('question'),
+    conversationId,
+    text: z.string(),
+    /** `start` can also be answered with the start point controls. */
+    about: z.enum(['start', 'place', 'request']),
+    options: z.array(PlaceSchema),
+  }),
+  z.object({
+    type: z.literal('proposal'),
+    conversationId,
+    /** Computed by the server. Nothing changes until the user accepts it. */
+    route: RoutePlanSchema,
+    /** Parts of the request that the plan does not take into account. */
+    unsupported: z.array(z.string()),
+    /** True when the offline rule-based planner produced this instead of a model. */
+    simulated: z.boolean(),
+  }),
+  z.object({
+    type: z.literal('unavailable'),
+    conversationId,
+    text: z.string(),
+    /** Places found before the failure, for use in manual planning. */
+    places: z.array(PlaceSchema),
+  }),
+]);
+
+export type PlannerRequest = z.infer<typeof PlannerRequestSchema>;
+export type PlannerReply = z.infer<typeof PlannerReplySchema>;

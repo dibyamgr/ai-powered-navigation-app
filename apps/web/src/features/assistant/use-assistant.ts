@@ -1,0 +1,65 @@
+import { useMutation } from '@tanstack/react-query';
+import { useState } from 'react';
+
+import { PlannerReplySchema } from '@app/contracts';
+import type { LatLng, PlannerReply, PlannerRequest } from '@app/contracts';
+
+import { apiRequest } from '../../lib/api-client';
+import { toRouteOrigin } from '../location/start-point';
+import type { StartPoint } from '../location/start-point';
+import { toRouteRequest } from '../trip/draft-stops';
+import type { DraftStop } from '../trip/draft-stops';
+
+interface Trip {
+  start: StartPoint | undefined;
+  stops: DraftStop[];
+  near: LatLng;
+}
+
+export function useAssistant({ start, stops, near }: Trip) {
+  const [text, setText] = useState('');
+  const [reply, setReply] = useState<PlannerReply>();
+  const [conversationId, setConversationId] = useState<string>();
+
+  const asking = useMutation({
+    mutationFn: (body: PlannerRequest) =>
+      apiRequest('/api/planner', PlannerReplySchema, { method: 'POST', body }),
+    onSuccess: (received) => {
+      setReply(received);
+      setConversationId(received.conversationId);
+      // After a failure the text stays, so that it can be sent again or used for a search.
+      if (received.type !== 'unavailable') setText('');
+    },
+  });
+
+  const send = (message: string, chosenPlaceId?: string) => {
+    if (message.trim() === '' || asking.isPending) return;
+    setReply(undefined);
+    asking.mutate({
+      message,
+      chosenPlaceId,
+      conversationId,
+      near,
+      origin: start && toRouteOrigin(start),
+      stops: start
+        ? toRouteRequest(start, stops).stops
+        : stops.map(({ place, category, durationMinutes }) => ({
+            placeId: place.placeId,
+            category,
+            durationMinutes,
+          })),
+    });
+  };
+
+  return {
+    text,
+    setText,
+    reply,
+    send,
+    dismiss: () => {
+      setReply(undefined);
+    },
+    error: asking.error,
+    isPending: asking.isPending,
+  };
+}

@@ -2,7 +2,7 @@
 
 A multi-stop navigation platform that turns a plain-language travel request into a verified, feasible route.
 
-**Status:** in development. You can search for places, plan a multi-stop route with arrival times, and save, reopen and delete trips. It runs on live Google Maps, or on built-in sample places without any keys. AI planning and live navigation are not built yet. See the [checklist](docs/checklist.md).
+**Status:** in development. You can describe a trip in your own words or build it by hand, see a multi-stop route with arrival times, and save, reopen and delete trips. It runs on live Google Maps and OpenAI, or on built-in sample places and a simple rule-based planner without any keys. Arrival deadlines, live navigation and voice are not built yet. See the [checklist](docs/checklist.md).
 
 ## Stack
 
@@ -30,6 +30,8 @@ To use Google Maps, set these in `.env` and restart:
 | `GOOGLE_MAPS_SERVER_KEY`       | Server key limited to Places API (New) and Routes API                  |
 | `VITE_GOOGLE_MAPS_BROWSER_KEY` | Browser key limited to the Maps JavaScript API and your site's address |
 | `VITE_GOOGLE_MAP_ID`           | Map ID from the Google Cloud console                                   |
+
+To use the AI planner, set `AI_PROVIDER=openai` and `OPENAI_API_KEY`. Messages and place names are then sent to OpenAI.
 
 To run the complete stack in containers instead, use `docker compose up --build` and open http://localhost:8080.
 

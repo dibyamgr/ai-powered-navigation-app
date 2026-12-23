@@ -27,4 +27,11 @@ The planner needs a model that calls tools with validated arguments and answers 
 
 - One key and one bill can cover planning, images and speech.
 - The provider remains replaceable: only its adapter knows OpenAI's request format.
-- Speed, cost and quality for this application are unmeasured until the evaluation suite runs.
+- A first comparison on 2026-12-22 ran 11 scenarios once per model, with sample places. It is indicative only; the evaluation suite replaces it.
+
+| Model           | Sensible result | Slowest turn | Typical tokens per turn (input / output) |
+| --------------- | --------------- | ------------ | ---------------------------------------- |
+| `gpt-6.1-terra` | 11 of 11        | 5.5 s        | 1,500 / 125, about $0.002                |
+| `gpt-6-luna`    | 10 of 11        | 2.3 s        | 1,500 / 125, about $0.0002               |
+
+- `gpt-6-luna` missed a start point named in the request. `gpt-6.1-terra` stays the default. In an earlier run with several requests at once it reached the 10-second limit, so its speed under load needs checking.

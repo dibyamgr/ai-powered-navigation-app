@@ -1,4 +1,4 @@
-import { MAX_STOPS } from '@app/contracts';
+import { DEFAULT_VISIT_MINUTES, MAX_STOPS } from '@app/contracts';
 import type { Place, RoutePlan, RouteRequest, StopCategory } from '@app/contracts';
 
 import { toRouteOrigin } from '../location/start-point';
@@ -20,17 +20,6 @@ export type DraftStopsAction =
   | { type: 'moved'; id: string; by: -1 | 1 }
   | { type: 'durationChanged'; id: string; minutes: number }
   | { type: 'replaced'; stops: RoutePlan['stops'] };
-
-const DEFAULT_VISIT_MINUTES: Record<StopCategory, number> = {
-  fuel: 5,
-  charging: 30,
-  pharmacy: 10,
-  coffee: 10,
-  food: 40,
-  grocery: 25,
-  parking: 5,
-  other: 15,
-};
 
 export function draftStopsReducer(stops: DraftStop[], action: DraftStopsAction): DraftStop[] {
   switch (action.type) {

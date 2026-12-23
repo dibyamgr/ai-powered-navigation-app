@@ -25,11 +25,16 @@ Single source of progress. A box is ticked only when the work is merged and its 
 
 ## M3 Agentic orchestrator
 
-- [ ] Model provider interface with OpenAI and fake adapters; versioned prompts
-- [ ] Tool registry, argument and result validation (FR-AGT-02..03)
-- [ ] Orchestration state machine, clarification, confirmation (FR-AGT-01, FR-AGT-05, FR-NLU-01..03)
-- [ ] Timeouts, bounded retries, failed-tool recovery, manual fallback (FR-AGT-04, FR-FBK-02)
-- [ ] Untrusted-content handling and hallucination guard (FR-SEC-01..03, FR-PLC-03)
+- [x] Model provider interface with OpenAI and fake adapters; versioned prompts
+- [x] Tool registry, argument and result validation (FR-AGT-02..03)
+- [x] Orchestration state machine, clarification, confirmation (FR-AGT-01, FR-AGT-05, FR-NLU-01..03)
+- [x] Timeouts, bounded retries, failed-tool recovery, manual fallback (FR-AGT-04, FR-FBK-02)
+- [x] Untrusted-content handling and hallucination guard (FR-SEC-01..03, FR-PLC-03)
+- [x] Assistant in the trip panel; live check with OpenAI and Google Maps
+
+## Voice (moved ahead of M4)
+
+- [ ] Speech input and output with interaction states (FR-VOI-01..03)
 
 ## M4 Constraint solving
 
@@ -55,9 +60,8 @@ Single source of progress. A box is ticked only when the work is merged and its 
 - [ ] Curated corpus, full-text retrieval, citations, abstention (FR-RAG-01..03)
 - [ ] Image observations with confidence and confirmation (FR-VIS-01..02)
 
-## M8 Voice and visual polish
+## M8 Visual polish
 
-- [ ] Speech input and output with interaction states (FR-VOI-01..03)
 - [ ] 3D route view with reduced-motion and 2D fallback (NFR-A11Y-02)
 
 ## M9 Deployment and documentation

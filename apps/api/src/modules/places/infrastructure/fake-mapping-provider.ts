@@ -9,6 +9,16 @@ const EARTH_RADIUS_METERS = 6_371_000;
 const DETOUR_FACTOR = 1.3;
 const METERS_PER_SECOND = 40 / 3.6;
 
+/** Everyday phrasing such as "gas station", which a real provider understands by itself. */
+const GENERIC_WORDS = new Set(['a', 'the', 'nearest', 'shop', 'station', 'stop', 'store']);
+const SYNONYMS: Record<string, string> = {
+  cafe: 'coffee',
+  gas: 'fuel',
+  groceries: 'grocery',
+  petrol: 'fuel',
+  restaurant: 'food',
+};
+
 const toPlace = ({ category: _category, ...place }: SamplePlace): Place => place;
 
 const radians = (degrees: number) => (degrees * Math.PI) / 180;
@@ -25,7 +35,11 @@ export class FakeMappingProvider implements MappingProvider {
   readonly source = 'fake';
 
   searchPlaces(query: string, near?: LatLng): Promise<Place[]> {
-    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    const words = query
+      .toLowerCase()
+      .split(/\s+/)
+      .filter((word) => word !== '' && !GENERIC_WORDS.has(word))
+      .map((word) => SYNONYMS[word] ?? word);
     const matches = SAMPLE_PLACES.filter((place) => {
       const text = `${place.name} ${place.category}`.toLowerCase();
       return words.every((word) => text.includes(word));

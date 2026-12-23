@@ -5,6 +5,11 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import request from 'supertest';
 
+import { ConversationStore } from '../ai/orchestrator/conversation';
+import { PlannerService } from '../ai/orchestrator/planner-service';
+import { FakeModelProvider } from '../ai/providers/fake-model-provider';
+import type { ModelProvider } from '../ai/providers/model-provider';
+import { DrizzlePlannerLog } from '../ai/telemetry/planner-log';
 import { createApp } from '../app';
 import type { AppDependencies } from '../app';
 import type { MappingProvider } from '../modules/places/application/mapping-provider';
@@ -19,6 +24,11 @@ import { createLogger } from '../platform/logging/logger';
 
 export const WEB_ORIGIN = 'http://localhost:5173';
 
+interface PlannerOptions {
+  model?: ModelProvider;
+  timeoutMs?: number;
+}
+
 /** The real application on an in-process PostgreSQL, with a fixed clock and captured logs. */
 export function createTestApi() {
   const client = new PGlite();
@@ -29,12 +39,24 @@ export function createTestApi() {
   const buildApp = (
     overrides: Partial<AppDependencies> = {},
     maps: MappingProvider = new FakeMappingProvider(),
-  ) =>
-    createApp({
-      logger: createLogger('info', { write: (line) => void logs.push(line) }),
+    { model = new FakeModelProvider(), timeoutMs = 10_000 }: PlannerOptions = {},
+  ) => {
+    const logger = createLogger('info', { write: (line) => void logs.push(line) });
+    const routes = new RouteService(maps, () => now);
+    return createApp({
+      logger,
       sessions: new SessionService(new DrizzleSessionRepository(db), 's'.repeat(32), () => now),
       maps,
-      routes: new RouteService(maps, () => now),
+      routes,
+      planner: new PlannerService({
+        model,
+        maps,
+        routes,
+        conversations: new ConversationStore(() => now.getTime()),
+        log: new DrizzlePlannerLog(db),
+        logger,
+        timeoutMs,
+      }),
       trips: new TripService(new DrizzleTripRepository(db), maps.source),
       checkDatabase: () => Promise.resolve(),
       webOrigins: [WEB_ORIGIN],
@@ -42,6 +64,7 @@ export function createTestApi() {
       trustProxyHops: 0,
       ...overrides,
     });
+  };
 
   return {
     db,
