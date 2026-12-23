@@ -18,6 +18,8 @@ const EnvSchema = z
     GOOGLE_MAPS_SERVER_KEY: optionalSecret,
     AI_PROVIDER: z.enum(['fake', 'openai']).default('fake'),
     OPENAI_API_KEY: optionalSecret,
+    AI_MODEL: z.string().min(1).default('gpt-6.1-terra'),
+    AI_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(10_000).default(10_000),
   })
   .superRefine((env, ctx) => {
     const requireKey = (path: string, message: string) => {
@@ -40,6 +42,8 @@ export interface Config {
   sessionSecret: string;
   /** Set only when Google is the selected mapping provider. */
   googleMapsKey: string | undefined;
+  /** The key is set only when OpenAI is the selected model provider. */
+  ai: { openAiKey: string | undefined; model: string; timeoutMs: number };
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv): Config {
@@ -57,6 +61,11 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     trustProxyHops: data.TRUST_PROXY_HOPS,
     databaseUrl: data.DATABASE_URL,
     sessionSecret: data.SESSION_SECRET,
+    ai: {
+      openAiKey: data.AI_PROVIDER === 'openai' ? data.OPENAI_API_KEY : undefined,
+      model: data.AI_MODEL,
+      timeoutMs: data.AI_TIMEOUT_MS,
+    },
     googleMapsKey: data.MAPS_PROVIDER === 'google' ? data.GOOGLE_MAPS_SERVER_KEY : undefined,
   };
 }

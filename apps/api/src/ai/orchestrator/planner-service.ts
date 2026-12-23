@@ -1,0 +1,108 @@
+import type { Logger } from 'pino';
+
+import type { PlannerReply, PlannerRequest } from '@app/contracts';
+
+import { MappingProviderError } from '../../modules/places/application/mapping-provider';
+import type { MappingProvider } from '../../modules/places/application/mapping-provider';
+import type { RouteService } from '../../modules/routing/application/route-service';
+import { AppError } from '../../platform/http/errors';
+import { PLANNER_PROMPT_VERSION } from '../prompts/planner-prompt';
+import type { ModelProvider } from '../providers/model-provider';
+import type { PlannerLog } from '../telemetry/planner-log';
+import type { ConversationStore } from './conversation';
+import { PlanningTurn } from './planning-turn';
+import type { TurnOutcome } from './planning-turn';
+
+const MANUAL = 'You can still search for places and plan the trip yourself.';
+
+class DeadlineError extends Error {
+  readonly reason = 'The planner ran out of time';
+}
+
+export interface PlannerDependencies {
+  model: ModelProvider;
+  maps: MappingProvider;
+  routes: RouteService;
+  conversations: ConversationStore;
+  log: PlannerLog;
+  logger: Logger;
+  /** Limit for the whole turn, covering every model and map call. */
+  timeoutMs: number;
+}
+
+export class PlannerService {
+  constructor(private readonly deps: PlannerDependencies) {}
+
+  async reply(userId: string, request: PlannerRequest, traceId: string): Promise<PlannerReply> {
+    const { model, maps, routes, conversations, timeoutMs, logger } = this.deps;
+    const startedAt = performance.now();
+    const signal = AbortSignal.timeout(timeoutMs);
+    const conversation = conversations.open(userId, request.conversationId);
+    conversation.addMessage('user', request.message);
+    const turn = new PlanningTurn(model, maps, routes, conversation, request, signal);
+
+    let outcome: TurnOutcome;
+    try {
+      outcome = await beforeDeadline(turn.run(), signal);
+    } catch (error) {
+      // For example a listed place that no longer exists, which the user has to fix.
+      if (error instanceof AppError && !(error instanceof MappingProviderError)) throw error;
+      logger.warn({ err: error, traceId }, 'planner turn failed');
+      turn.states.moveTo('failed');
+      outcome = { type: 'unavailable', text: explain(error), places: turn.foundPlaces };
+    }
+    conversation.addMessage('assistant', summarize(outcome));
+
+    await this.record({
+      userId,
+      traceId,
+      promptVersion: PLANNER_PROMPT_VERSION,
+      model: model.model,
+      latencyMs: Math.round(performance.now() - startedAt),
+      outcome: outcome.type,
+      states: [...turn.states.history],
+      ...turn.metrics,
+    });
+    return { ...outcome, conversationId: conversation.id };
+  }
+
+  /** Losing a metric must not cost the user their answer. */
+  private async record(entry: Parameters<PlannerLog['record']>[0]): Promise<void> {
+    try {
+      await this.deps.log.record(entry);
+    } catch (error) {
+      this.deps.logger.error({ err: error, traceId: entry.traceId }, 'planner turn not recorded');
+    }
+  }
+}
+
+function beforeDeadline<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    signal.addEventListener(
+      'abort',
+      () => {
+        reject(new DeadlineError());
+      },
+      { once: true },
+    );
+    work.then(resolve, reject);
+  });
+}
+
+function explain(error: unknown): string {
+  if (error instanceof MappingProviderError) return `${error.message} ${MANUAL}`;
+  if (error instanceof DeadlineError) return `Planning took too long. ${MANUAL}`;
+  return `The assistant could not plan this trip. ${MANUAL}`;
+}
+
+/** Context for the next turn, without any times or distances the model could repeat. */
+function summarize(outcome: TurnOutcome): string {
+  switch (outcome.type) {
+    case 'question':
+      return outcome.text;
+    case 'proposal':
+      return `Proposed: ${outcome.route.stops.map(({ place }) => place.name).join(', then ')}.`;
+    case 'unavailable':
+      return 'Planning failed.';
+  }
+}

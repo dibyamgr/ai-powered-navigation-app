@@ -1,6 +1,11 @@
 import { sql } from 'drizzle-orm';
 import type { Logger } from 'pino';
 
+import { ConversationStore } from './ai/orchestrator/conversation';
+import { PlannerService } from './ai/orchestrator/planner-service';
+import { FakeModelProvider } from './ai/providers/fake-model-provider';
+import { OpenAiModelProvider } from './ai/providers/openai-model-provider';
+import { DrizzlePlannerLog } from './ai/telemetry/planner-log';
 import { createApp } from './app';
 import { FakeMappingProvider } from './modules/places/infrastructure/fake-mapping-provider';
 import { GoogleMappingProvider } from './modules/places/infrastructure/google-mapping-provider';
@@ -20,12 +25,25 @@ export function compose(config: Config, logger: Logger) {
   const maps = config.googleMapsKey
     ? new GoogleMappingProvider(config.googleMapsKey)
     : new FakeMappingProvider();
+  const routes = new RouteService(maps);
+  const planner = new PlannerService({
+    model: config.ai.openAiKey
+      ? new OpenAiModelProvider(config.ai.openAiKey, config.ai.model)
+      : new FakeModelProvider(),
+    maps,
+    routes,
+    conversations: new ConversationStore(),
+    log: new DrizzlePlannerLog(db),
+    logger,
+    timeoutMs: config.ai.timeoutMs,
+  });
 
   const app = createApp({
     logger,
     sessions: new SessionService(new DrizzleSessionRepository(db), config.sessionSecret),
     maps,
-    routes: new RouteService(maps),
+    routes,
+    planner,
     trips: new TripService(new DrizzleTripRepository(db), maps.source),
     checkDatabase: () => db.execute(sql`select 1`),
     webOrigins: config.webOrigins,
