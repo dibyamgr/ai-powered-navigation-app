@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 
 import type { LatLng, RoutePlan } from '@app/contracts';
 
 import { GoogleMapSurface } from './google-map-surface';
 import { SchematicMap } from './schematic-map';
+import type { VehicleSource } from './vehicle';
 
 export interface MapStop {
   id: string;
@@ -14,12 +15,13 @@ export interface MapStop {
 }
 
 export interface MapSurfaceProps {
-  center: LatLng;
+  /** Used once. The map then keeps its own centre and reports it. */
+  initialCenter: LatLng;
   start?: LatLng | undefined;
   stops: MapStop[];
   route?: RoutePlan | undefined;
   /** Set while driving. The map then follows it instead of showing the whole route. */
-  position?: LatLng | undefined;
+  vehicle?: VehicleSource | undefined;
   onCenterChange: (center: LatLng) => void;
 }
 
@@ -31,7 +33,7 @@ const mapId = import.meta.env.VITE_GOOGLE_MAP_ID;
  * Google's terms forbid showing its places and routes on any other map, so the schematic
  * leaves them out.
  */
-export function MapSurface({
+export const MapSurface = memo(function MapSurface({
   isPicking,
   hasGoogleContent,
   ...props
@@ -68,4 +70,4 @@ export function MapSurface({
       )}
     </div>
   );
-}
+});

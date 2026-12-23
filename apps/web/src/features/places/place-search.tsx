@@ -40,7 +40,8 @@ const PARKING_LABELS: Record<Availability, string> = {
 
 interface PlaceSearchProps {
   label: string;
-  near: LatLng;
+  /** Read when a search starts, so that moving the map does not redraw the form. */
+  getNear: () => LatLng;
   selectLabel: string;
   showCategories?: boolean;
   onSelect: (place: Place, category: StopCategory) => void;
@@ -48,7 +49,7 @@ interface PlaceSearchProps {
 
 export function PlaceSearch({
   label,
-  near,
+  getNear,
   selectLabel,
   showCategories = false,
   onSelect,
@@ -70,7 +71,8 @@ export function PlaceSearch({
         role="search"
         onSubmit={(event) => {
           event.preventDefault();
-          if (query.trim().length >= 2) search.mutate({ query, near, category: 'other' });
+          if (query.trim().length >= 2)
+            search.mutate({ query, near: getNear(), category: 'other' });
         }}
       >
         <label htmlFor={inputId} className="mb-1.5 block text-sm font-semibold">
@@ -103,7 +105,7 @@ export function PlaceSearch({
               className="flex-col gap-1! px-1! py-2"
               disabled={search.isPending}
               onClick={() => {
-                search.mutate({ query: text, near, category });
+                search.mutate({ query: text, near: getNear(), category });
               }}
             >
               <Icon aria-hidden size={20} />

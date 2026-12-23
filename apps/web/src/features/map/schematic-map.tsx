@@ -3,7 +3,7 @@ import type { KeyboardEvent, PointerEvent } from 'react';
 
 import type { LatLng } from '@app/contracts';
 
-import { PositionPin, StartPin, StopPin } from './map-pins';
+import { StartPin, StopPin, VehiclePin } from './map-pins';
 import type { MapSurfaceProps } from './map-surface';
 
 const VIEW_SIZE = 1000;
@@ -70,30 +70,50 @@ const gridAround = (value: number, step: number) =>
 
 /** Coordinate grid used without Google Maps. It shows positions only, never roads. */
 export function SchematicMap({
-  center,
+  initialCenter,
   start,
   stops,
   route,
-  position,
+  vehicle,
   onCenterChange,
   isContentHidden,
 }: MapSurfaceProps & { isContentHidden: boolean }) {
   const dragFrom = useRef<{ x: number; y: number } | null>(null);
+  const [center, setCenter] = useState(start ?? initialCenter);
+  const [pose, setPose] = useState(vehicle?.pose);
   const [scale, setScale] = useState(DEFAULT_UNITS_PER_DEGREE);
   const [fittedRoute, setFittedRoute] = useState(route);
   if (route !== fittedRoute) {
     setFittedRoute(route);
-    if (route) setScale(fit(route.path)?.scale ?? DEFAULT_UNITS_PER_DEGREE);
+    const view = route && fit(route.path);
+    if (view) {
+      setScale(view.scale);
+      setCenter(view.center);
+    }
+  }
+  // Follow a newly chosen start while leaving later panning to the user.
+  const [followedStart, setFollowedStart] = useState(start);
+  if (start !== followedStart) {
+    setFollowedStart(start);
+    if (start && !route) setCenter(start);
   }
 
   useEffect(() => {
-    const target = position ?? (route && fit(route.path)?.center);
-    if (target) onCenterChange(target);
-  }, [route, position, onCenterChange]);
+    onCenterChange(center);
+  }, [center, onCenterChange]);
+
+  useEffect(
+    () =>
+      vehicle?.subscribe((next) => {
+        setPose(next);
+        setCenter(next.location);
+      }),
+    [vehicle],
+  );
 
   const grid = GRID_UNITS / scale;
   const marker = start && project(start, center, scale);
-  const driver = position && project(position, center, scale);
+  const driver = vehicle && project((pose ?? vehicle.pose).location, center, scale);
   const routePoints = route?.path.map((point) => {
     const { x, y } = project(point, center, scale);
     return `${x},${y}`;
@@ -111,7 +131,7 @@ export function SchematicMap({
     const dx = (dragFrom.current.x - event.clientX) * unitsPerPixel;
     const dy = (dragFrom.current.y - event.clientY) * unitsPerPixel;
     dragFrom.current = { x: event.clientX, y: event.clientY };
-    onCenterChange(pan(center, dx, dy, scale));
+    setCenter(pan(center, dx, dy, scale));
   };
 
   const endDrag = () => {
@@ -122,9 +142,7 @@ export function SchematicMap({
     const direction = KEY_DIRECTIONS[event.key];
     if (!direction) return;
     event.preventDefault();
-    onCenterChange(
-      pan(center, direction[0] * KEY_STEP_UNITS, direction[1] * KEY_STEP_UNITS, scale),
-    );
+    setCenter(pan(center, direction[0] * KEY_STEP_UNITS, direction[1] * KEY_STEP_UNITS, scale));
   };
 
   return (
@@ -186,10 +204,10 @@ export function SchematicMap({
         )}
         {driver && (
           <g
-            transform={`translate(${driver.x - 18} ${driver.y - 18})`}
+            transform={`translate(${driver.x} ${driver.y}) rotate(${(pose ?? vehicle.pose).heading}) translate(-22 -22)`}
             data-testid="position-marker"
           >
-            <PositionPin />
+            <VehiclePin />
           </g>
         )}
         {stops.map((stop) => {

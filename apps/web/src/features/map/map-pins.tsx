@@ -31,10 +31,16 @@ export const StartPin = () => (
   </svg>
 );
 
-/** Current position while driving. */
-export const PositionPin = () => (
-  <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden>
-    <circle cx="18" cy="18" r="17" fill="#2f3fd6" opacity="0.22" />
-    <circle cx="18" cy="18" r="10" fill="#2f3fd6" stroke="#ffffff" strokeWidth="3.5" />
+/** Current position while driving. Points up, so that rotating it shows the direction of travel. */
+export const VehiclePin = () => (
+  <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden>
+    <circle cx="22" cy="22" r="21" fill="#2f3fd6" opacity="0.18" />
+    <path
+      d="M22 7L33 33L22 27.5L11 33Z"
+      fill="#2f3fd6"
+      stroke="#ffffff"
+      strokeWidth="3"
+      strokeLinejoin="round"
+    />
   </svg>
 );

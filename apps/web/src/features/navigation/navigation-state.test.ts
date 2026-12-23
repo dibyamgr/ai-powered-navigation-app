@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import type { LatLng, RoutePlan } from '@app/contracts';
 
+import { move } from '../../lib/geo';
 import { estimate, navigationReducer } from './navigation-state';
 import type { NavigationAction, NavigationState } from './navigation-state';
-import { move } from './track';
 
 const START: LatLng = { lat: 47.56, lng: -52.72 };
 const NORTH = 0;
@@ -56,6 +56,7 @@ const begin = (...names: string[]): NavigationAction => ({
   type: 'started',
   route: routeThrough(START, ...names),
   at: T0,
+  isSimulated: false,
 });
 
 describe('progress', () => {
@@ -82,7 +83,10 @@ describe('progress', () => {
         index === 0 ? stop : { ...stop, place: { ...stop.place, location: START } },
       ),
     };
-    const state = run([{ type: 'started', route: outAndBack, at: T0 }, fix(at(700), 1)]);
+    const state = run([
+      { type: 'started', route: outAndBack, at: T0, isSimulated: false },
+      fix(at(700), 1),
+    ]);
     expect(state.progress).toBeCloseTo(700, 0);
     expect(state.stopIndex).toBe(0);
   });

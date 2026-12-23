@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
 import { MotionConfig } from 'motion/react';
-import { useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 
 import type { LatLng, RoutePlan, TripSummary } from '@app/contracts';
 
@@ -13,7 +13,7 @@ import { StartRow } from '../features/location/start-row';
 import { useStartPoint } from '../features/location/use-start-point';
 import { MapSurface } from '../features/map/map-surface';
 import { NavigationPanel } from '../features/navigation/navigation-panel';
-import { useNavigation } from '../features/navigation/use-navigation';
+import { useNavigationSession, useNavigationState } from '../features/navigation/use-navigation';
 import { GoogleAttribution, PlaceSearch } from '../features/places/place-search';
 import { SaveTripForm } from '../features/saved-trips/save-trip-form';
 import { SavedTripsPanel } from '../features/saved-trips/saved-trips-panel';
@@ -42,16 +42,18 @@ export function App() {
   const session = useSession();
   const planner = useTripPlanner(start.point);
   const [view, setView] = useState<View>('plan');
-  const [center, setCenter] = useState(INITIAL_CENTER);
+  // Kept outside React state, because the map reports its centre on every frame while it moves.
+  const mapCenter = useRef(INITIAL_CENTER);
+  const trackCenter = useCallback((center: LatLng) => {
+    mapCenter.current = center;
+  }, []);
   const [isPicking, setIsPicking] = useState(false);
   const [isEditingStart, setIsEditingStart] = useState(false);
 
-  // Follow a newly chosen start while leaving later panning to the user.
   const [followedPoint, setFollowedPoint] = useState(start.point);
   if (start.point !== followedPoint) {
     setFollowedPoint(start.point);
     setIsEditingStart(false);
-    if (start.point) setCenter(start.point.location);
   }
 
   const opening = useMutation({
@@ -78,9 +80,9 @@ export function App() {
     },
   });
 
-  const near = start.point?.location ?? center;
+  const getNear = () => start.point?.location ?? mapCenter.current;
   const { stops, route, request } = planner;
-  const assistant = useAssistant({ start: start.point, stops, near });
+  const assistant = useAssistant({ start: start.point, stops, getNear });
 
   // Hides the actions of the current trip while its replacement awaits a decision.
   const isReviewing = assistant.reply?.type === 'proposal';
@@ -95,36 +97,43 @@ export function App() {
     assistant.dismiss();
   };
 
-  const navigation = useNavigation();
-  const drive = navigation.state;
+  const navigation = useNavigationSession();
+  const driveRoute = useNavigationState(navigation, (state) => state?.route);
+  const stopIndex = useNavigationState(navigation, (state) => state?.stopIndex ?? 0);
+  const passedStops = useNavigationState(navigation, (state) => state?.passedStops ?? 0);
 
   /** Returns to planning with the current position and the stops that are still ahead. */
   const changeTrip = () => {
+    const drive = navigation.getState();
     if (!drive) return;
-    const { fix, stopIndex } = drive;
+    const { fix } = drive;
     if (fix) {
       start.choose(
-        navigation.isSimulated
+        drive.isSimulated
           ? { source: 'manual', location: fix.location }
           : { source: 'device', ...fix },
       );
     }
-    const ahead = drive.status === 'visiting' ? stopIndex + 1 : stopIndex;
+    const ahead = drive.status === 'visiting' ? drive.stopIndex + 1 : drive.stopIndex;
     planner.dispatch({ type: 'replaced', stops: drive.route.stops.slice(ahead) });
     navigation.end();
   };
 
-  const mapStops = drive
-    ? drive.route.stops.slice(drive.stopIndex).map(({ place }, offset) => {
-        const index = drive.passedStops + drive.stopIndex + offset;
-        return { id: `${index}`, index, name: place.name, location: place.location };
-      })
-    : stops.map(({ id, place }, index) => ({
-        id,
-        index,
-        name: place.name,
-        location: place.location,
-      }));
+  const mapStops = useMemo(
+    () =>
+      driveRoute
+        ? driveRoute.stops.slice(stopIndex).map(({ place }, offset) => {
+            const index = passedStops + stopIndex + offset;
+            return { id: `${index}`, index, name: place.name, location: place.location };
+          })
+        : stops.map(({ id, place }, index) => ({
+            id,
+            index,
+            name: place.name,
+            location: place.location,
+          })),
+    [driveRoute, stopIndex, passedStops, stops],
+  );
 
   const sources = [
     ...stops.map((stop) => stop.place.source),
@@ -137,8 +146,8 @@ export function App() {
         {/* On wide screens the gap below the panel keeps the map provider's logo visible. */}
         <main className="bg-surface shadow-panel z-10 flex max-h-[62dvh] flex-col md:absolute md:top-4 md:bottom-10 md:left-4 md:max-h-none md:w-[26rem] md:rounded-2xl">
           <h1 className="sr-only">Trip planner</h1>
-          {drive ? (
-            <NavigationPanel navigation={navigation} state={drive} onChangeTrip={changeTrip} />
+          {driveRoute ? (
+            <NavigationPanel session={navigation} onChangeTrip={changeTrip} />
           ) : (
             <>
               <nav aria-label="Views" className="border-line flex shrink-0 gap-6 border-b px-5">
@@ -223,7 +232,7 @@ export function App() {
                               setIsPicking(true);
                             }}
                             onConfirmPick={() => {
-                              start.choose({ source: 'manual', location: center });
+                              start.choose({ source: 'manual', location: mapCenter.current });
                               setIsPicking(false);
                             }}
                             onCancelPick={() => {
@@ -233,7 +242,7 @@ export function App() {
                               <PlaceSearch
                                 label="Or search for a start"
                                 selectLabel="Start at"
-                                near={near}
+                                getNear={getNear}
                                 onSelect={(place) => {
                                   start.choose({
                                     source: 'place',
@@ -257,7 +266,7 @@ export function App() {
                               stops.length === 0 ? 'Where are you going?' : 'Add another place'
                             }
                             selectLabel="Add"
-                            near={near}
+                            getNear={getNear}
                             showCategories
                             onSelect={(place, category) => {
                               planner.dispatch({ type: 'added', place, category });
@@ -324,14 +333,14 @@ export function App() {
 
         <section aria-label="Map" className="min-h-0 flex-1 md:absolute md:inset-0">
           <MapSurface
-            center={center}
-            start={drive ? undefined : start.point?.location}
+            initialCenter={INITIAL_CENTER}
+            start={driveRoute ? undefined : start.point?.location}
             stops={mapStops}
-            route={drive?.route ?? route}
-            position={drive && (drive.fix?.location ?? drive.route.origin.location)}
+            route={driveRoute ?? route}
+            vehicle={driveRoute && navigation.vehicle}
             isPicking={isPicking}
             hasGoogleContent={sources.includes('google')}
-            onCenterChange={setCenter}
+            onCenterChange={trackCenter}
           />
         </section>
       </div>

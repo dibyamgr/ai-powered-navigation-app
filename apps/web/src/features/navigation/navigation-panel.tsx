@@ -6,7 +6,8 @@ import { GoogleAttribution } from '../places/place-search';
 import { stopColor } from '../trip/stop-colors';
 import { estimate } from './navigation-state';
 import type { NavigationState, RerouteReason, StopEstimate } from './navigation-state';
-import type { useNavigation } from './use-navigation';
+import type { NavigationSession } from './navigation-session';
+import { useNavigationState } from './use-navigation';
 
 const REROUTE_MESSAGES: Record<RerouteReason, string> = {
   offRoute: 'You left the route. Finding a new one…',
@@ -16,12 +17,13 @@ const REROUTE_MESSAGES: Record<RerouteReason, string> = {
 };
 
 interface NavigationPanelProps {
-  navigation: ReturnType<typeof useNavigation>;
-  state: NavigationState;
+  session: NavigationSession;
   onChangeTrip: () => void;
 }
 
-export function NavigationPanel({ navigation, state, onChangeTrip }: NavigationPanelProps) {
+export function NavigationPanel({ session, onChangeTrip }: NavigationPanelProps) {
+  const state = useNavigationState(session, (current) => current);
+  if (!state) return null;
   const { stops, legProgress, metersToStop } = estimate(state);
   const [next, ...later] = stops;
   if (!next) return null;
@@ -29,7 +31,7 @@ export function NavigationPanel({ navigation, state, onChangeTrip }: NavigationP
 
   return (
     <section aria-label="Navigation" className="flex min-h-0 flex-1 flex-col">
-      {navigation.isSimulated && (
+      {state.isSimulated && (
         <p className="bg-ink flex shrink-0 items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white md:rounded-t-2xl">
           <TriangleAlert aria-hidden size={16} />
           Simulated drive, faster than real time
@@ -65,8 +67,8 @@ export function NavigationPanel({ navigation, state, onChangeTrip }: NavigationP
               className="bg-line mt-3 h-2 overflow-hidden rounded-full"
             >
               <div
-                className="bg-route h-full rounded-full transition-[width] duration-500 ease-linear"
-                style={{ width: `${legProgress * 100}%` }}
+                className="bg-route h-full origin-left transition-transform duration-500 ease-linear"
+                style={{ transform: `scaleX(${legProgress})` }}
               />
             </div>
             <p className="text-ink-soft mt-1.5 text-sm tabular-nums">
@@ -78,7 +80,7 @@ export function NavigationPanel({ navigation, state, onChangeTrip }: NavigationP
         <p role="status" className="text-route-deep font-semibold empty:hidden">
           {statusMessage(state)}
         </p>
-        {navigation.isDenied && (
+        {state.isDenied && (
           <p role="alert" className="border-alert border-l-4 pl-3 text-sm">
             Location access is off, so your position cannot be followed. Allow it in your browser
             settings, then start again.
@@ -91,17 +93,32 @@ export function NavigationPanel({ navigation, state, onChangeTrip }: NavigationP
 
       <footer className="border-line flex shrink-0 flex-wrap gap-2 border-t p-5">
         {state.status === 'visiting' && (
-          <Button className="w-full" onClick={navigation.continueTrip}>
+          <Button
+            className="w-full"
+            onClick={() => {
+              session.continueTrip();
+            }}
+          >
             Continue to next stop
           </Button>
         )}
         {state.status === 'driving' && later.length > 0 && (
-          <Button variant="secondary" onClick={navigation.skipStop}>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              session.skipStop();
+            }}
+          >
             Skip this stop
           </Button>
         )}
-        {state.status === 'driving' && navigation.isSimulated && (
-          <Button variant="secondary" onClick={navigation.takeWrongTurn}>
+        {state.status === 'driving' && state.isSimulated && (
+          <Button
+            variant="secondary"
+            onClick={() => {
+              session.takeWrongTurn();
+            }}
+          >
             Take a wrong turn
           </Button>
         )}
@@ -110,7 +127,12 @@ export function NavigationPanel({ navigation, state, onChangeTrip }: NavigationP
             Change trip
           </Button>
         )}
-        <Button variant={state.status === 'arrived' ? 'primary' : 'quiet'} onClick={navigation.end}>
+        <Button
+          variant={state.status === 'arrived' ? 'primary' : 'quiet'}
+          onClick={() => {
+            session.end();
+          }}
+        >
           {state.status === 'arrived' ? 'Done' : 'End'}
         </Button>
       </footer>

@@ -1,7 +1,8 @@
 import type { RoutePlan } from '@app/contracts';
 
+import { move } from '../../lib/geo';
 import type { Fix } from './navigation-state';
-import { createTrack, move, pointAt } from './track';
+import { createTrack, pointAt } from './track';
 import type { Track } from './track';
 
 export type PositionFailure = 'denied' | 'unavailable';
