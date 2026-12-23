@@ -3,7 +3,7 @@ import type { KeyboardEvent, PointerEvent } from 'react';
 
 import type { LatLng } from '@app/contracts';
 
-import { StartPin, StopPin } from './map-pins';
+import { PositionPin, StartPin, StopPin } from './map-pins';
 import type { MapSurfaceProps } from './map-surface';
 
 const VIEW_SIZE = 1000;
@@ -74,6 +74,7 @@ export function SchematicMap({
   start,
   stops,
   route,
+  position,
   onCenterChange,
   isContentHidden,
 }: MapSurfaceProps & { isContentHidden: boolean }) {
@@ -86,12 +87,13 @@ export function SchematicMap({
   }
 
   useEffect(() => {
-    const view = route && fit(route.path);
-    if (view) onCenterChange(view.center);
-  }, [route, onCenterChange]);
+    const target = position ?? (route && fit(route.path)?.center);
+    if (target) onCenterChange(target);
+  }, [route, position, onCenterChange]);
 
   const grid = GRID_UNITS / scale;
   const marker = start && project(start, center, scale);
+  const driver = position && project(position, center, scale);
   const routePoints = route?.path.map((point) => {
     const { x, y } = project(point, center, scale);
     return `${x},${y}`;
@@ -182,12 +184,20 @@ export function SchematicMap({
             <StartPin />
           </g>
         )}
-        {stops.map((stop, index) => {
+        {driver && (
+          <g
+            transform={`translate(${driver.x - 18} ${driver.y - 18})`}
+            data-testid="position-marker"
+          >
+            <PositionPin />
+          </g>
+        )}
+        {stops.map((stop) => {
           const { x, y } = project(stop.location, center, scale);
           return (
             <g key={stop.id} transform={`translate(${x - 18} ${y - 43})`} data-testid="stop-marker">
               <title>{stop.name}</title>
-              <StopPin index={index} />
+              <StopPin index={stop.index} />
             </g>
           );
         })}

@@ -32,7 +32,7 @@ Single source of progress. A box is ticked only when the work is merged and its 
 - [x] Untrusted-content handling and hallucination guard (FR-SEC-01..03, FR-PLC-03)
 - [x] Assistant in the trip panel; live check with OpenAI and Google Maps
 
-## Voice (moved ahead of M4)
+## Voice (after a basic M4)
 
 - [ ] Speech input and output with interaction states (FR-VOI-01..03)
 
@@ -44,9 +44,10 @@ Single source of progress. A box is ticked only when the work is merged and its 
 
 ## M5 Live navigation
 
-- [ ] Position tracking and progress (FR-NAV-01)
-- [ ] Off-route detection, recalculation, ETA refresh (FR-NAV-02..03)
-- [ ] Simulated drive mode (FR-NAV-04)
+- [x] Position tracking and progress (FR-NAV-01)
+- [x] Off-route detection, recalculation, ETA refresh (FR-NAV-02..03)
+- [x] Simulated drive mode (FR-NAV-04)
+- [ ] Drive with a real phone position
 
 ## M6 Evaluation and hardening
 

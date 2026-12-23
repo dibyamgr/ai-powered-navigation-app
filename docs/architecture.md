@@ -128,6 +128,31 @@ stateDiagram-v2
 
 Every state before `clarifying` and `confirming` can also move to `failed`. Each turn records its states, tool names, tokens, model and latency in `evaluation_events`, without messages or places. The reasons for this design are in [ADR-0006](adr/0006-server-enforced-planner.md).
 
+## Live navigation
+
+The browser follows the position and decides when a new route is needed. The API only receives the current position as the start of a normal route request, and stores none of them.
+
+```mermaid
+stateDiagram-v2
+  [*] --> driving: start
+  driving --> driving: new route
+  driving --> visiting: stop reached
+  visiting --> driving: continue, or 300 m away
+  driving --> arrived: destination reached
+  arrived --> [*]
+```
+
+A new route is requested in these cases:
+
+| Case            | Rule                                                                                    |
+| --------------- | --------------------------------------------------------------------------------------- |
+| Off route       | Three positions in a row more than 50 m from the route, plus the accuracy of the signal |
+| Leaving a stop  | The user continues, or drives 300 m away                                                |
+| Skipping a stop | On request; the destination cannot be skipped                                           |
+| Traffic         | Every five minutes                                                                      |
+
+Positions less accurate than 100 m are ignored. If a request fails, the old route stays in use and the request is repeated after 15 seconds. Between requests, arrival times are the provider's times scaled by the distance left. Positions come from either the device or a simulated drive, through the same interface.
+
 ## Database
 
 ```mermaid

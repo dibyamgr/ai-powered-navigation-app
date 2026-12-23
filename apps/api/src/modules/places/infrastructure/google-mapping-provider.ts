@@ -109,6 +109,8 @@ export class GoogleMappingProvider implements MappingProvider {
         destination: waypoints.at(-1),
         travelMode: 'DRIVE',
         routingPreference: 'TRAFFIC_AWARE',
+        // The default outline cuts corners, which would look like leaving the route.
+        polylineQuality: 'HIGH_QUALITY',
       },
     });
     const [route] = parse(GoogleRoutesSchema, reply).routes;

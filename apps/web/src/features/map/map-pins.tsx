@@ -30,3 +30,11 @@ export const StartPin = () => (
     <circle cx="14" cy="14" r="8" fill="#ffffff" stroke="#14212b" strokeWidth="5" />
   </svg>
 );
+
+/** Current position while driving. */
+export const PositionPin = () => (
+  <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden>
+    <circle cx="18" cy="18" r="17" fill="#2f3fd6" opacity="0.22" />
+    <circle cx="18" cy="18" r="10" fill="#2f3fd6" stroke="#ffffff" strokeWidth="3.5" />
+  </svg>
+);
