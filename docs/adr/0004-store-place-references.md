@@ -28,4 +28,5 @@ The first schema copied names, addresses, coordinates and route totals into `tri
 
 - Opening a trip always shows current times and opening hours.
 - Opening a trip costs one details request per place and one route request, and fails while the provider is down. The trip list and deletion keep working.
+- Each new route during a drive looks up the remaining stops again. Place details are not cached on the server, because the terms have no exception for it.
 - A place removed by the provider makes the saved trip unavailable to route until that place is replaced.

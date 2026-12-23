@@ -52,12 +52,12 @@ Implementation and verification columns hold file paths or test names once work 
 
 ### Live navigation (FR-NAV)
 
-| ID        | Requirement                                                                                                   | Priority | Acceptance   | Status  | Implementation | Verification |
-| --------- | ------------------------------------------------------------------------------------------------------------- | -------- | ------------ | ------- | -------------- | ------------ |
-| FR-NAV-01 | Track position during an active trip and show progress along the route and the next stop.                     | Must     | AC-17        | Planned |                |              |
-| FR-NAV-02 | Detect off-route travel when the position stays outside a corridor around the route for consecutive updates.  | Must     | AC-17        | Planned |                |              |
-| FR-NAV-03 | Recalculate the route from the current position after off-route detection or a plan change, and refresh ETAs. | Must     | AC-03, AC-17 | Planned |                |              |
-| FR-NAV-04 | Provide a simulated drive mode for demonstration and testing, labelled as simulated.                          | Should   | AC-17        | Planned |                |              |
+| ID        | Requirement                                                                                                   | Priority | Acceptance   | Status   | Implementation                      | Verification                                                |
+| --------- | ------------------------------------------------------------------------------------------------------------- | -------- | ------------ | -------- | ----------------------------------- | ----------------------------------------------------------- |
+| FR-NAV-01 | Track position during an active trip and show progress along the route and the next stop.                     | Must     | AC-17        | Verified | `apps/web/src/features/navigation/` | `apps/web/src/features/navigation/navigation-state.test.ts` |
+| FR-NAV-02 | Detect off-route travel when the position stays outside a corridor around the route for consecutive updates.  | Must     | AC-17        | Verified | `apps/web/src/features/navigation/` | `apps/web/src/features/navigation/navigation-state.test.ts` |
+| FR-NAV-03 | Recalculate the route from the current position after off-route detection or a plan change, and refresh ETAs. | Must     | AC-03, AC-17 | Verified | `apps/web/src/features/navigation/` | `apps/web/src/app/navigation.test.tsx`                      |
+| FR-NAV-04 | Provide a simulated drive mode for demonstration and testing, labelled as simulated.                          | Should   | AC-17        | Verified | `apps/web/src/features/navigation/` | `apps/web/src/features/navigation/position-source.test.ts`  |
 
 ### Trip history (FR-HIS)
 
