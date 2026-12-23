@@ -51,7 +51,10 @@ describe('TripPlanSchema', () => {
 
   it.each([
     ['duplicate stop IDs', { stops: [stop(FUEL), stop(FUEL)] }],
-    ['too many stops', { stops: Array.from({ length: MAX_STOPS + 1 }, () => stop(FUEL)) }],
+    [
+      'too many stops',
+      { stops: Array.from({ length: MAX_STOPS + 1 }, () => stop(crypto.randomUUID())) },
+    ],
     [
       'a constraint on an unknown stop',
       { constraints: [{ type: 'open_on_arrival', strength: 'must', stopId: UNKNOWN }] },

@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent } from 'react';
 
 import type { LatLng } from '@app/contracts';
@@ -6,8 +6,11 @@ import type { LatLng } from '@app/contracts';
 import type { MapSurfaceProps } from './map-surface';
 
 const VIEW_SIZE = 1000;
-const UNITS_PER_DEGREE = 10_000;
-const GRID_DEGREES = 0.01;
+const DEFAULT_UNITS_PER_DEGREE = 10_000;
+/** Grid spacing at the default scale; doubled for each step out. */
+const GRID_UNITS = 100;
+/** Share of the view a fitted route may fill, leaving room for its markers. */
+const FIT_UNITS = VIEW_SIZE * 0.6;
 const GRID_REACH = 12;
 const KEY_STEP_UNITS = 50;
 /** Keeps grid labels clear of the centre crosshair. */
@@ -21,34 +24,72 @@ const KEY_DIRECTIONS: Partial<Record<string, [x: number, y: number]>> = {
 };
 
 /** Longitude degrees narrow towards the poles; the floor avoids dividing by zero there. */
-const lngScale = (lat: number) =>
-  UNITS_PER_DEGREE * Math.max(Math.cos((lat * Math.PI) / 180), 0.01);
+const lngScale = (lat: number, scale: number) =>
+  scale * Math.max(Math.cos((lat * Math.PI) / 180), 0.01);
 
-export function project(point: LatLng, center: LatLng) {
+export function project(point: LatLng, center: LatLng, scale = DEFAULT_UNITS_PER_DEGREE) {
   return {
-    x: (point.lng - center.lng) * lngScale(center.lat),
-    y: (center.lat - point.lat) * UNITS_PER_DEGREE,
+    x: (point.lng - center.lng) * lngScale(center.lat, scale),
+    y: (center.lat - point.lat) * scale,
   };
 }
 
-export function pan(center: LatLng, dx: number, dy: number): LatLng {
-  const lng = center.lng + dx / lngScale(center.lat);
+export function pan(
+  center: LatLng,
+  dx: number,
+  dy: number,
+  scale = DEFAULT_UNITS_PER_DEGREE,
+): LatLng {
+  const lng = center.lng + dx / lngScale(center.lat, scale);
   return {
-    lat: Math.min(85, Math.max(-85, center.lat - dy / UNITS_PER_DEGREE)),
+    lat: Math.min(85, Math.max(-85, center.lat - dy / scale)),
     lng: ((((lng + 180) % 360) + 360) % 360) - 180,
   };
 }
 
-const gridAround = (value: number) =>
+/** Centre and scale that show every point; never closer than the default scale. */
+export function fit(points: LatLng[]): { center: LatLng; scale: number } | undefined {
+  if (points.length === 0) return undefined;
+  const lats = points.map((point) => point.lat);
+  const lngs = points.map((point) => point.lng);
+  const [south, north] = [Math.min(...lats), Math.max(...lats)];
+  const [west, east] = [Math.min(...lngs), Math.max(...lngs)];
+  const center = { lat: (south + north) / 2, lng: (west + east) / 2 };
+
+  let scale = DEFAULT_UNITS_PER_DEGREE;
+  while (Math.max(north - south, east - west) * scale > FIT_UNITS) scale /= 2;
+  return { center, scale };
+}
+
+const gridAround = (value: number, step: number) =>
   Array.from(
     { length: GRID_REACH * 2 + 1 },
-    (_, i) => (Math.round(value / GRID_DEGREES) + i - GRID_REACH) * GRID_DEGREES,
+    (_, i) => (Math.round(value / step) + i - GRID_REACH) * step,
   );
 
 /** Coordinate grid used without Google Maps. It shows positions only, never roads. */
-export function SchematicMap({ center, start, onCenterChange }: MapSurfaceProps) {
+export function SchematicMap({
+  center,
+  start,
+  stops,
+  route,
+  onCenterChange,
+  isContentHidden,
+}: MapSurfaceProps & { isContentHidden: boolean }) {
   const dragFrom = useRef<{ x: number; y: number } | null>(null);
-  const marker = start && project(start, center);
+  const [scale, setScale] = useState(DEFAULT_UNITS_PER_DEGREE);
+  const [fittedRoute, setFittedRoute] = useState(route);
+  if (route !== fittedRoute) {
+    setFittedRoute(route);
+    if (route) setScale(fit(route.path)?.scale ?? DEFAULT_UNITS_PER_DEGREE);
+  }
+
+  const grid = GRID_UNITS / scale;
+  const marker = start && project(start, center, scale);
+  const routePoints = route?.path.map((point) => {
+    const { x, y } = project(point, center, scale);
+    return `${x},${y}`;
+  });
 
   const handlePointerDown = (event: PointerEvent<SVGSVGElement>) => {
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -62,7 +103,7 @@ export function SchematicMap({ center, start, onCenterChange }: MapSurfaceProps)
     const dx = (dragFrom.current.x - event.clientX) * unitsPerPixel;
     const dy = (dragFrom.current.y - event.clientY) * unitsPerPixel;
     dragFrom.current = { x: event.clientX, y: event.clientY };
-    onCenterChange(pan(center, dx, dy));
+    onCenterChange(pan(center, dx, dy, scale));
   };
 
   const endDrag = () => {
@@ -73,7 +114,9 @@ export function SchematicMap({ center, start, onCenterChange }: MapSurfaceProps)
     const direction = KEY_DIRECTIONS[event.key];
     if (!direction) return;
     event.preventDefault();
-    onCenterChange(pan(center, direction[0] * KEY_STEP_UNITS, direction[1] * KEY_STEP_UNITS));
+    onCenterChange(
+      pan(center, direction[0] * KEY_STEP_UNITS, direction[1] * KEY_STEP_UNITS, scale),
+    );
   };
 
   return (
@@ -94,8 +137,8 @@ export function SchematicMap({ center, start, onCenterChange }: MapSurfaceProps)
         onPointerCancel={endDrag}
       >
         <g className="stroke-line fill-ink-soft select-none" strokeWidth="1.5">
-          {gridAround(center.lat).map((lat) => {
-            const { y } = project({ lat, lng: center.lng }, center);
+          {gridAround(center.lat, grid).map((lat) => {
+            const { y } = project({ lat, lng: center.lng }, center, scale);
             return (
               <g key={lat.toFixed(2)}>
                 <line x1={-600} x2={600} y1={y} y2={y} />
@@ -105,8 +148,8 @@ export function SchematicMap({ center, start, onCenterChange }: MapSurfaceProps)
               </g>
             );
           })}
-          {gridAround(center.lng).map((lng) => {
-            const { x } = project({ lat: center.lat, lng }, center);
+          {gridAround(center.lng, grid).map((lng) => {
+            const { x } = project({ lat: center.lat, lng }, center, scale);
             return (
               <g key={lng.toFixed(2)}>
                 <line x1={x} x2={x} y1={-600} y2={600} />
@@ -117,6 +160,35 @@ export function SchematicMap({ center, start, onCenterChange }: MapSurfaceProps)
             );
           })}
         </g>
+        {routePoints && (
+          <polyline
+            points={routePoints.join(' ')}
+            fill="none"
+            className="stroke-ink"
+            strokeWidth="7"
+            strokeLinejoin="round"
+            strokeDasharray="14 9"
+            data-testid="route-line"
+          />
+        )}
+        {stops.map((stop, index) => {
+          const { x, y } = project(stop.location, center, scale);
+          return (
+            <g key={stop.id} transform={`translate(${x} ${y})`} data-testid="stop-marker">
+              <title>{stop.name}</title>
+              <circle r="19" className="fill-signal stroke-paper" strokeWidth="4" />
+              <text
+                className="fill-paper"
+                textAnchor="middle"
+                dy="7"
+                fontSize="20"
+                fontWeight="700"
+              >
+                {index + 1}
+              </text>
+            </g>
+          );
+        })}
         {marker && (
           <g transform={`translate(${marker.x} ${marker.y})`} data-testid="start-marker">
             <circle r="16" className="fill-paper stroke-ink" strokeWidth="5" />
@@ -125,7 +197,9 @@ export function SchematicMap({ center, start, onCenterChange }: MapSurfaceProps)
         )}
       </svg>
       <p className="bg-paper/90 absolute right-3 bottom-3 max-w-64 rounded px-3 py-2 text-xs">
-        Coordinate grid only. Streets appear when Google Maps is connected.
+        {isContentHidden
+          ? 'Google Maps could not load, so your route is shown as a list only.'
+          : 'Coordinate grid only: lines between stops are not roads. Streets appear when Google Maps is connected.'}
       </p>
     </div>
   );

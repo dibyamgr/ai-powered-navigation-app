@@ -40,7 +40,7 @@ services:
       MAPS_PROVIDER: ${MAPS_PROVIDER:-fake}
       GOOGLE_MAPS_SERVER_KEY: ${GOOGLE_MAPS_SERVER_KEY:-}
       AI_PROVIDER: ${AI_PROVIDER:-fake}
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
     depends_on:
       migrate:
         condition: service_completed_successfully

@@ -21,5 +21,12 @@
 
 - `npm run check` (format, lint, typecheck, tests) must pass before a commit.
 - Unit tests sit next to the code (`*.test.ts`); API integration tests use Supertest; E2E uses Playwright with fake providers.
-- Commit messages: imperative, scoped (`api: add trip repository`).
+- Commit messages: Conventional Commits, imperative, scoped (`feat(api): add trip repository`).
 - TypeScript is pinned to 6.0.x because typescript-eslint 8 does not yet support 7.x.
+
+## Milestone workflow
+
+- After every milestone, give a complete technical walkthrough in the chat, then wait for review and approval before starting the next one.
+- Cover: implementation summary, repository structure, code walkthrough, database, running the application, independent verification, technical concepts with interview questions, and milestone status.
+- Use the repository as the source of truth. Run the commands and tests first and report actual results, including failures and limitations.
+- Keep learning explanations in the chat; do not add documentation files for them.

@@ -1,21 +1,37 @@
 import { useState } from 'react';
 
-import type { LatLng } from '@app/contracts';
+import type { LatLng, RoutePlan } from '@app/contracts';
 
 import { GoogleMapSurface } from './google-map-surface';
 import { SchematicMap } from './schematic-map';
 
+export interface MapStop {
+  id: string;
+  location: LatLng;
+  name: string;
+}
+
 export interface MapSurfaceProps {
   center: LatLng;
   start?: LatLng | undefined;
+  stops: MapStop[];
+  route?: RoutePlan | undefined;
   onCenterChange: (center: LatLng) => void;
 }
 
 const apiKey = import.meta.env.VITE_GOOGLE_MAPS_BROWSER_KEY;
 const mapId = import.meta.env.VITE_GOOGLE_MAP_ID;
 
-/** Uses Google Maps when configured and falls back to the schematic if it cannot load. */
-export function MapSurface({ isPicking, ...props }: MapSurfaceProps & { isPicking: boolean }) {
+/**
+ * Uses Google Maps when configured and falls back to the schematic if it cannot load.
+ * Google's terms forbid showing its places and routes on any other map, so the schematic
+ * leaves them out.
+ */
+export function MapSurface({
+  isPicking,
+  hasGoogleContent,
+  ...props
+}: MapSurfaceProps & { isPicking: boolean; hasGoogleContent: boolean }) {
   const [googleFailed, setGoogleFailed] = useState(false);
 
   return (
@@ -30,7 +46,11 @@ export function MapSurface({ isPicking, ...props }: MapSurfaceProps & { isPickin
           }}
         />
       ) : (
-        <SchematicMap {...props} />
+        <SchematicMap
+          {...props}
+          {...(hasGoogleContent && { stops: [], route: undefined, start: undefined })}
+          isContentHidden={hasGoogleContent}
+        />
       )}
       {isPicking && (
         <svg

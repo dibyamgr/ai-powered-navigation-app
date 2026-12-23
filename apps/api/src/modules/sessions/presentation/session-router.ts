@@ -3,12 +3,13 @@ import type { Response } from 'express';
 
 import type { Session } from '@app/contracts';
 
-import { unauthenticated } from '../../../platform/http/errors';
 import type { SessionService } from '../application/session-service';
+import { createAuthorize } from './authorize';
 import type { SessionCookie } from './session-cookie';
 
 export function createSessionRouter(service: SessionService, cookie: SessionCookie): Router {
   const router = Router();
+  const authorize = createAuthorize(service, cookie);
   const respond = (res: Response, status: number, token: string, expiresAt: Date) => {
     cookie.write(res, token, expiresAt);
     const body: Session = { expiresAt: expiresAt.toISOString() };
@@ -29,9 +30,7 @@ export function createSessionRouter(service: SessionService, cookie: SessionCook
 
   /** Deletes the anonymous user and all trips, preferences and sessions. */
   router.delete('/', async (req, res) => {
-    const session = await service.authenticate(cookie.read(req));
-    if (!session) throw unauthenticated();
-    await service.deleteAllData(session.userId);
+    await service.deleteAllData(await authorize(req));
     cookie.clear(res);
     res.status(204).end();
   });

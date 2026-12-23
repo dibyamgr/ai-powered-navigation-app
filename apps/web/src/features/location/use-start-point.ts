@@ -1,9 +1,7 @@
 import { useReducer } from 'react';
 
-import type { LatLng } from '@app/contracts';
-
 import { initialStartPointState, startPointReducer } from './start-point';
-import type { LocationFailure } from './start-point';
+import type { LocationFailure, StartPoint } from './start-point';
 
 const LOCATION_TIMEOUT_MS = 10_000;
 const PERMISSION_DENIED = 1;
@@ -39,9 +37,9 @@ export function useStartPoint() {
     );
   };
 
-  const chooseManually = (location: LatLng) => {
-    dispatch({ type: 'chosen', location });
+  const choose = (point: StartPoint) => {
+    dispatch({ type: 'chosen', point });
   };
 
-  return { ...state, requestDeviceLocation, chooseManually };
+  return { ...state, requestDeviceLocation, choose };
 }

@@ -1,56 +1,20 @@
-import { resolve } from 'node:path';
-
-import { PGlite } from '@electric-sql/pglite';
-import { drizzle } from 'drizzle-orm/pglite';
-import { migrate } from 'drizzle-orm/pglite/migrator';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { ApiErrorSchema, SessionSchema } from '@app/contracts';
 
-import { createApp } from './app';
-import type { AppDependencies } from './app';
 import { SESSION_TTL_MS, SessionService } from './modules/sessions/application/session-service';
-import { DrizzleSessionRepository } from './modules/sessions/infrastructure/drizzle-session-repository';
 import * as schema from './platform/db/schema';
-import { createLogger } from './platform/logging/logger';
+import { createTestApi, WEB_ORIGIN as ORIGIN } from './testing/test-api';
 
-const ORIGIN = 'http://localhost:5173';
-const client = new PGlite();
-const db = drizzle(client, { schema });
-
-let now: Date;
-let logs: string[];
-
-function buildApp(overrides: Partial<AppDependencies> = {}) {
-  return createApp({
-    logger: createLogger('info', { write: (line) => void logs.push(line) }),
-    sessions: new SessionService(new DrizzleSessionRepository(db), 's'.repeat(32), () => now),
-    checkDatabase: () => Promise.resolve(),
-    webOrigins: [ORIGIN],
-    secureCookies: true,
-    trustProxyHops: 0,
-    ...overrides,
-  });
-}
-
-async function startSession() {
-  const response = await request(buildApp()).post('/api/session').expect(201);
-  const header = response.get('Set-Cookie')?.[0] ?? '';
-  return { response, header, cookie: header.split(';')[0] ?? '' };
-}
+const api = createTestApi();
+const { db, buildApp, startSession } = api;
 
 const errorCode = (body: unknown) => ApiErrorSchema.parse(body).error.code;
 
-beforeAll(async () => {
-  await migrate(db, { migrationsFolder: resolve(import.meta.dirname, '../drizzle') });
-});
-beforeEach(async () => {
-  now = new Date('2026-12-22T12:00:00Z');
-  logs = [];
-  await db.delete(schema.users);
-});
-afterAll(() => client.close());
+beforeAll(api.migrate);
+beforeEach(api.reset);
+afterAll(api.close);
 
 describe('sessions', () => {
   it('starts a session with a protected cookie and stores only the token hash', async () => {
@@ -64,7 +28,7 @@ describe('sessions', () => {
     const token = cookie.split('=')[1];
     expect(token).toHaveLength(43);
     expect(stored?.tokenHash).toMatch(/^[0-9a-f]{64}$/);
-    expect(logs.join('')).not.toContain(token);
+    expect(api.logs()).not.toContain(token);
   });
 
   it('resumes a valid session without creating another user', async () => {
@@ -75,37 +39,22 @@ describe('sessions', () => {
 
   it('replaces an expired session', async () => {
     const { cookie } = await startSession();
-    now = new Date(now.getTime() + SESSION_TTL_MS);
+    api.advance(SESSION_TTL_MS);
     await request(buildApp()).post('/api/session').set('Cookie', cookie).expect(201);
   });
 
   it('deletes all owned data and ends the session', async () => {
     const { cookie } = await startSession();
-    const [user] = await db.select().from(schema.users);
-    if (!user) throw new Error('expected a user');
-    const [trip] = await db
-      .insert(schema.trips)
-      .values({
-        userId: user.id,
-        originLabel: 'Start',
-        originLat: 47.5,
-        originLng: -52.7,
-        distanceMeters: 1,
-        durationSeconds: 1,
+    await request(buildApp())
+      .post('/api/trips')
+      .set('Cookie', cookie)
+      .set('Idempotency-Key', crypto.randomUUID())
+      .send({
+        title: 'Trip',
+        origin: { source: 'manual', location: { lat: 47.5, lng: -52.7 } },
+        stops: [{ placeId: 'fake:north-clinic', category: 'other', durationMinutes: 0 }],
       })
-      .returning();
-    if (!trip) throw new Error('expected a trip');
-    await db.insert(schema.stops).values({
-      tripId: trip.id,
-      position: 0,
-      placeId: 'fake:1',
-      name: 'Stop',
-      address: '',
-      lat: 47.5,
-      lng: -52.7,
-      category: 'other',
-      source: 'fake',
-    });
+      .expect(201);
 
     await request(buildApp()).delete('/api/session').set('Cookie', cookie).expect(204);
 
@@ -113,6 +62,7 @@ describe('sessions', () => {
     expect(await db.$count(schema.sessions)).toBe(0);
     expect(await db.$count(schema.trips)).toBe(0);
     expect(await db.$count(schema.stops)).toBe(0);
+    expect(await db.$count(schema.idempotencyKeys)).toBe(0);
     const reuse = await request(buildApp()).delete('/api/session').set('Cookie', cookie);
     expect(reuse.status).toBe(401);
   });
@@ -175,7 +125,7 @@ describe('request handling', () => {
       .post('/api/session?near=47.56123')
       .set('Cookie', 'other=cookie-value');
     expect(response.status).toBe(500);
-    const output = logs.join('') + JSON.stringify(response.body);
+    const output = api.logs() + JSON.stringify(response.body);
     expect(output).toContain('request failed');
     expect(output).not.toMatch(/Private Street|47\.56123|cookie-value/);
   });

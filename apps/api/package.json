@@ -9,7 +9,8 @@
     "start": "node dist/server.js",
     "typecheck": "tsc -p tsconfig.json",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "tsx --env-file-if-exists=../../.env src/platform/db/migrate.ts"
+    "db:migrate": "tsx --env-file-if-exists=../../.env src/platform/db/migrate.ts",
+    "db:seed": "tsx --env-file-if-exists=../../.env src/platform/db/seed.ts"
   },
   "dependencies": {
     "@app/contracts": "*",
