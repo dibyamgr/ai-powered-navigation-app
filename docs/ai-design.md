@@ -75,6 +75,19 @@ Routes and visit lengths are not separate tools. The server always needs both af
 
 A place reaches the model as a reference, name, address, opening status and accessible parking status. It never receives coordinates or provider IDs, and it is never given a distance or time that it could repeat.
 
+## Voice
+
+1. The browser records after a press on the microphone and stops after a pause, or after 30 seconds.
+2. `POST /api/speech` sends the recording to OpenAI (`gpt-transcribe`, set to English) and returns the words.
+3. The words go to the same planner as typed text, with the same checks.
+4. The browser's built-in voice reads a short reply aloud. This needs no paid service.
+
+Code, not the model, decides whether an answer is a "yes". Only a short, plain answer accepts a trip: "Yes, but skip the coffee" is planned as a change. A place can be picked by name or as "the second one".
+
+Spoken replies never contain place names, times or directions, because Google restricts turning its content into speech. Those stay on the screen, so voice cannot replace looking at it.
+
+In a check with a synthetic voice, four spoken messages in a row planned, changed and accepted a trip. Transcription took 0.4 to 1.2 seconds and costs about $0.0045 per minute of speech. It misheard one word, and the planner still understood the request. Real speakers, accents and background noise have not been measured.
+
 ## Limits and recovery
 
 | Limit                      | Value                             | When it is reached                                           |
@@ -115,12 +128,11 @@ Each turn writes one row to `evaluation_events`: prompt version, model, states, 
 
 None of the following exists in the application. Each would use the current orchestrator, provider interfaces and confirmation step.
 
-| Capability         | Design                                                                                                                                                                                                                                           | Main risk                                                                                         |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
-| Route optimization | The model marks each wish as `must` or `prefer`. Code tries the possible stop orders, removes those that break a `must`, and scores the rest by time, distance and accessibility. The result names the rule that decided.                        | Each order needs map requests; a route matrix keeps the number small                              |
-| Voice              | The browser records while a button is held or until a pause. The API transcribes the audio and sends the text to the same planner. Speaking stops as soon as the user talks. Changes still need confirmation by voice or touch.                  | Google's terms restrict turning its content into speech, so replies would not read out directions |
-| Preferences        | Stored only when the user states and confirms them, in the existing `preferences` table. Those that match the request are added to the trip context, shown with the suggested trip, and can be edited or deleted.                                | Accessibility needs are sensitive and must never be inferred                                      |
-| Arrival range      | A range around Google's time, built from the difference between its traffic models and from progress so far. It names the main cause of uncertainty. Without real history, any trained model would use a published simulated dataset and say so. | A narrow range suggests accuracy that was not measured                                            |
-| Disruptions        | A `DisruptionProvider` reports events with source and time. Code checks whether one touches the remaining route, calculates an alternative, and offers it with the time saved. Simulated events are labelled.                                    | Alerts that do not matter distract the driver                                                     |
-| Photos             | The API checks type and size, removes metadata, and asks a vision model for fixed fields with a confidence level. The user confirms the reading. The photo is not stored.                                                                        | A misread parking sign; map data and road rules always win                                        |
-| Local knowledge    | Reviewed notes in PostgreSQL full-text search. A `search_notes` tool returns passages with source and review date. The answer shows them, and says so when nothing matches or the note is too old.                                               | Notes become outdated; their text is untrusted, like place names                                  |
+| Capability         | Design                                                                                                                                                                                                                                           | Main risk                                                            |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------- |
+| Route optimization | The model marks each wish as `must` or `prefer`. Code tries the possible stop orders, removes those that break a `must`, and scores the rest by time, distance and accessibility. The result names the rule that decided.                        | Each order needs map requests; a route matrix keeps the number small |
+| Preferences        | Stored only when the user states and confirms them, in the existing `preferences` table. Those that match the request are added to the trip context, shown with the suggested trip, and can be edited or deleted.                                | Accessibility needs are sensitive and must never be inferred         |
+| Arrival range      | A range around Google's time, built from the difference between its traffic models and from progress so far. It names the main cause of uncertainty. Without real history, any trained model would use a published simulated dataset and say so. | A narrow range suggests accuracy that was not measured               |
+| Disruptions        | A `DisruptionProvider` reports events with source and time. Code checks whether one touches the remaining route, calculates an alternative, and offers it with the time saved. Simulated events are labelled.                                    | Alerts that do not matter distract the driver                        |
+| Photos             | The API checks type and size, removes metadata, and asks a vision model for fixed fields with a confidence level. The user confirms the reading. The photo is not stored.                                                                        | A misread parking sign; map data and road rules always win           |
+| Local knowledge    | Reviewed notes in PostgreSQL full-text search. A `search_notes` tool returns passages with source and review date. The answer shows them, and says so when nothing matches or the note is too old.                                               | Notes become outdated; their text is untrusted, like place names     |

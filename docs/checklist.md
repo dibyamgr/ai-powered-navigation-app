@@ -34,7 +34,8 @@ Single source of progress. A box is ticked only when the work is merged and its 
 
 ## Voice (after a basic M4)
 
-- [ ] Speech input and output with interaction states (FR-VOI-01..03)
+- [x] Speech input, spoken replies, interaction states, and choices or confirmation by voice (FR-VOI-01)
+- [ ] Interruption by speaking alone, and use while driving (FR-VOI-02, FR-VOI-03)
 
 ## M4 Constraint solving
 

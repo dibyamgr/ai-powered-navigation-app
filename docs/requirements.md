@@ -131,11 +131,11 @@ Implementation and verification columns hold file paths or test names once work 
 
 ### C. Voice interaction (FR-VOI)
 
-| ID        | Requirement                                                                                                            | Priority | Acceptance | Status  | Implementation | Verification |
-| --------- | ---------------------------------------------------------------------------------------------------------------------- | -------- | ---------- | ------- | -------------- | ------------ |
-| FR-VOI-01 | Speech-to-text input and spoken responses, with visible listening, processing and speaking states.                     | Could    | AC-15      | Planned |                |              |
-| FR-VOI-02 | Stop speaking when the user starts talking or taps; every voice action has a touch equivalent.                         | Could    | AC-15      | Planned |                |              |
-| FR-VOI-03 | Confirm consequential changes by voice or touch; while navigating, keep responses short and require no screen reading. | Could    | AC-15      | Planned |                |              |
+| ID        | Requirement                                                                                                            | Priority | Acceptance | Status                                                                          | Implementation                                     | Verification                                                |
+| --------- | ---------------------------------------------------------------------------------------------------------------------- | -------- | ---------- | ------------------------------------------------------------------------------- | -------------------------------------------------- | ----------------------------------------------------------- |
+| FR-VOI-01 | Speech-to-text input and spoken responses, with visible listening, processing and speaking states.                     | Could    | AC-15      | Verified                                                                        | `apps/web/src/features/voice/`, `apps/api/src/ai/` | `use-voice.test.tsx`, `speech.test.ts`, `e2e/voice.spec.ts` |
+| FR-VOI-02 | Stop speaking when the user starts talking or taps; every voice action has a touch equivalent.                         | Could    | AC-15      | In progress: a tap interrupts speech; speaking alone does not                   | `apps/web/src/features/voice/`, `apps/api/src/ai/` | `use-voice.test.tsx`, `speech.test.ts`, `e2e/voice.spec.ts` |
+| FR-VOI-03 | Confirm consequential changes by voice or touch; while navigating, keep responses short and require no screen reading. | Could    | AC-15      | In progress: trips are confirmed by voice or touch; not available while driving | `apps/web/src/features/voice/`, `apps/api/src/ai/` | `use-voice.test.tsx`, `speech.test.ts`, `e2e/voice.spec.ts` |
 
 ### Design-only capabilities
 
