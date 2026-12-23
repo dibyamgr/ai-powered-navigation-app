@@ -2,7 +2,7 @@
 
 A multi-stop navigation platform that turns a plain-language travel request into a verified, feasible route.
 
-**Status:** in development. You can describe a trip in your own words or build it by hand, see a multi-stop route with arrival times, and save, reopen and delete trips. It checks an arrival deadline and, if you would be late, shows by how much and which changes would help. Live navigation follows your position, finds a new route when you leave the planned one, and includes a simulated drive. It runs on live Google Maps and OpenAI, or on built-in sample places and a simple rule-based planner without any keys. Voice and turn-by-turn directions are not built yet. See the [checklist](docs/checklist.md).
+**Status:** in development. You can describe a trip in your own words or build it by hand, see a multi-stop route with arrival times, and save, reopen and delete trips. It checks an arrival deadline and, if you would be late, shows by how much and which changes would help. A preview flies along the planned route. Live navigation shows the next turn, follows your position, finds a new route when you leave the planned one, and includes a simulated drive. It runs on live Google Maps and OpenAI, or on built-in sample places and a simple rule-based planner without any keys. Voice, photos, and travel other than by car are not built yet. See the [checklist](docs/checklist.md).
 
 ## Stack
 

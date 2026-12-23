@@ -65,8 +65,9 @@ Single source of progress. A box is ticked only when the work is merged and its 
 
 ## M8 Visual polish
 
-- [ ] Redesigned interface: design system, journey states, destination cards
-- [ ] Turn instructions from provider data
+- [x] Redesigned interface: plan, preview and navigate stages with one visual system
+- [x] Turn instructions from provider data (FR-NAV-05)
+- [x] Route preview with play, pause and seek (FR-NAV-06)
 - [ ] 3D route view with reduced-motion and 2D fallback (NFR-A11Y-02)
 
 ## M9 Deployment and documentation

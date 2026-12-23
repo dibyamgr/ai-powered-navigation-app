@@ -181,6 +181,8 @@ Three kinds of state are kept apart, so that smooth movement does not redraw the
 
 The vehicle glides between two received positions along the road and never ahead of the latest one. The map, markers and route lines are created once and then updated in place.
 
+The route preview (`trip-tour.ts`) drives the same map code as a second kind of vehicle, with a higher camera. It shows the plan only and never uses the real position.
+
 ## Database
 
 ```mermaid
