@@ -14,7 +14,11 @@ import { ModelProviderError } from './providers/model-provider';
 
 const api = createTestApi();
 const start = { lat: 47.5615, lng: -52.7126 };
-const base = { origin: { source: 'manual', location: start }, stops: [] };
+const base = {
+  origin: { source: 'manual', location: start },
+  stops: [],
+  timeZone: 'America/St_Johns',
+};
 
 const search = (query: string, options: object = {}): [string, object] => [
   'search_places',
@@ -26,6 +30,9 @@ const propose = (refs: string[], options: object = {}): [string, object] => [
   {
     startRef: null,
     stops: refs.map((placeRef) => ({ placeRef, durationMinutes: null })),
+    arriveByTime: null,
+    arriveWithinMinutes: null,
+    dropDeadline: false,
     unsupported: [],
     ...options,
   },
@@ -59,14 +66,14 @@ describe('planning from a request', () => {
   it('searches, then proposes a route calculated by the server', async () => {
     const { app } = scripted([
       [anyFuel, search('Spruce Library')],
-      [propose(['p1', 'p3'], { unsupported: ['Arrive by 5 PM'] })],
+      [propose(['p1', 'p3'], { unsupported: ['Avoid tolls'] })],
     ]);
-    const reply = await ask(app, { message: 'Get gas, then Spruce Library by 5' });
+    const reply = await ask(app, { message: 'Get gas, then Spruce Library without tolls' });
     expect(stopNames(reply)).toEqual(['Harbour Fuel', 'Spruce Library']);
     if (reply.type !== 'proposal') throw new Error('expected a proposal');
     expect(reply.route.stops.map((stop) => stop.durationMinutes)).toEqual([5, 0]);
     expect(reply.route.travelSeconds).toBeGreaterThan(0);
-    expect(reply.unsupported).toEqual(['Arrive by 5 PM']);
+    expect(reply.unsupported).toEqual(['Avoid tolls']);
     expect(await api.db.select().from(schema.trips)).toHaveLength(0);
   });
 
@@ -116,6 +123,59 @@ describe('planning from a request', () => {
     });
     expect(stopNames(reply)).toEqual(['Harbour Fuel', 'North Clinic']);
     expect(reply).toMatchObject({ simulated: true });
+  });
+});
+
+describe('arrival deadlines', () => {
+  const errands: Step = [
+    anyFuel,
+    search('pharmacy', { category: 'pharmacy', specific: false }),
+    search('Spruce Library'),
+  ];
+  const threeStops = ['p1', 'p3', 'p5'];
+  const deadlineOf = (reply: PlannerReply) =>
+    reply.type === 'proposal' ? reply.route.deadline : undefined;
+
+  it('says how late an impossible trip would be and what would help', async () => {
+    const { app } = scripted([errands, [propose(threeStops, { arriveWithinMinutes: 12 })]]);
+    const reply = await ask(app, { message: 'gas, pharmacy, Spruce Library in 12 minutes' });
+    const deadline = deadlineOf(reply);
+    expect(stopNames(reply)).toHaveLength(3);
+    expect(deadline?.slackSeconds).toBeLessThan(0);
+    const [first] = deadline?.alternatives ?? [];
+    expect(first?.removeStops).not.toContain(2);
+    expect(first?.slackSeconds).toBeGreaterThan(deadline?.slackSeconds ?? 0);
+  });
+
+  it('asks for no other routes when the trip is on time', async () => {
+    const maps = new FakeMappingProvider();
+    const computeRoute = vi.spyOn(maps, 'computeRoute');
+    const { app } = scripted([errands, [propose(threeStops, { arriveWithinMinutes: 600 })]], maps);
+    const reply = await ask(app, { message: 'gas, pharmacy, Spruce Library in 10 hours' });
+    expect(deadlineOf(reply)).toMatchObject({ alternatives: [] });
+    expect(computeRoute).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the current deadline through an edit until the user drops it', async () => {
+    const arriveBy = '2030-01-01T20:00:00.000Z';
+    const stops = [{ placeId: 'fake:spruce-library', category: 'other', durationMinutes: 0 }];
+    const { app, model } = scripted([
+      [anyFuel],
+      [propose(['p2', 'p1'])],
+      [propose(['p1'], { arriveByTime: '16:30' })],
+      [propose(['p1'], { dropDeadline: true })],
+    ]);
+    const edit = (message: string) => ask(app, { message, stops, arriveBy });
+    expect(deadlineOf(await edit('Add gas first'))?.at).toBe(arriveBy);
+    expect(JSON.stringify(model.requests[0]?.input)).toContain('16:30');
+    expect(deadlineOf(await edit('Still by 4:30'))?.at).toBe(arriveBy);
+    expect(deadlineOf(await edit('Forget the deadline'))).toBeUndefined();
+  });
+
+  it('reads a clock time offline', async () => {
+    const reply = await ask(api.buildApp(), { message: 'Take me to Spruce Library by 4:30 pm' });
+    const at = new Date(deadlineOf(reply)?.at ?? '');
+    expect(at.toLocaleTimeString('en-GB', { timeZone: base.timeZone })).toBe('16:30:00');
   });
 });
 

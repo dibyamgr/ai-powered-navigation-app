@@ -92,6 +92,32 @@ describe('progress', () => {
   });
 });
 
+describe('an arrival deadline', () => {
+  const route = {
+    ...routeThrough(START, 'A', 'B'),
+    deadline: {
+      at: new Date(T0 + 1_100_000).toISOString(),
+      slackSeconds: 100,
+      alternatives: [],
+    },
+  };
+  const started: NavigationAction = { type: 'started', route, at: T0, isSimulated: false };
+
+  it('turns late when the drive falls behind', () => {
+    expect(estimate(run([started])).slackSeconds).toBe(100);
+    expect(estimate(run([started, fix(START, 250)])).slackSeconds).toBe(-150);
+  });
+
+  it('survives a new route', () => {
+    const rerouted: NavigationAction = {
+      type: 'rerouted',
+      route: routeThrough(START, 'A', 'B'),
+      at: T0,
+    };
+    expect(estimate(run([started, rerouted])).slackSeconds).toBe(100);
+  });
+});
+
 describe('leaving the route', () => {
   const offRoute = [fix(at(600, 200), 11), fix(at(650, 220), 12), fix(at(700, 240), 13)];
 

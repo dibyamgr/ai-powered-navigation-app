@@ -7,6 +7,7 @@ import type { RouteService } from '../../modules/routing/application/route-servi
 import { AppError } from '../../platform/http/errors';
 import { CONTEXT_PREFIX, PLANNER_INSTRUCTIONS } from '../prompts/planner-prompt';
 import type { ModelInput, ModelProvider, ToolCall } from '../providers/model-provider';
+import { clockTime, nextOccurrence } from '../tools/deadline-time';
 import { PLANNER_TOOLS, parseToolCall } from '../tools/planner-tools';
 import type { ProposeTripArgs, SearchPlacesArgs } from '../tools/planner-tools';
 import type { Ambiguity, Conversation, KnownPlace } from './conversation';
@@ -57,6 +58,8 @@ export class PlanningTurn {
     private readonly conversation: Conversation,
     private readonly request: PlannerRequest,
     private readonly signal: AbortSignal,
+    /** When the message was received; relative deadlines count from here. */
+    private readonly now: Date,
   ) {}
 
   /** Places from this turn that are still useful if planning fails. */
@@ -114,6 +117,10 @@ export class PlanningTurn {
     const context = {
       startIsSet: origin !== undefined,
       startName: origin?.place?.name ?? null,
+      localTime: clockTime(this.now, request.timeZone),
+      currentDeadline: request.arriveBy
+        ? clockTime(new Date(request.arriveBy), request.timeZone)
+        : null,
       currentStops: stops,
       knownPlaces: conversation.places.map((known) => ({
         ...describe(known),
@@ -294,7 +301,7 @@ export class PlanningTurn {
     });
     this.states.moveTo('planning');
     try {
-      const route = await this.routes.planBetween(origin, stops);
+      const route = await this.routes.planBetween(origin, stops, this.deadline(args));
       this.signal.throwIfAborted();
       this.states.moveTo('confirming');
       return {
@@ -313,6 +320,25 @@ export class PlanningTurn {
         options: [],
       };
     }
+  }
+
+  /** The model only reads the deadline from the message; dates are worked out here. */
+  private deadline({
+    arriveByTime,
+    arriveWithinMinutes,
+    dropDeadline,
+  }: ProposeTripArgs): string | undefined {
+    const { now } = this;
+    const { arriveBy, timeZone } = this.request;
+    if (arriveWithinMinutes !== null) {
+      return new Date(now.getTime() + arriveWithinMinutes * 60_000).toISOString();
+    }
+    if (arriveByTime !== null) {
+      // Repeating the current deadline must not move it to another day.
+      if (arriveBy && clockTime(new Date(arriveBy), timeZone) === arriveByTime) return arriveBy;
+      return nextOccurrence(arriveByTime, timeZone, now).toISOString();
+    }
+    return dropDeadline ? undefined : arriveBy;
   }
 
   /** Visit length already set by the user. A former destination has none. */

@@ -2,8 +2,17 @@ import { z } from 'zod';
 
 import { LatLngSchema } from './geo';
 import { PlaceSchema } from './place';
-import { RouteOriginSchema, RoutePlanSchema, RouteStopSchema } from './route';
+import { RouteOriginSchema, RoutePlanSchema, RouteRequestSchema, RouteStopSchema } from './route';
 import { MAX_STOPS } from './trip-plan';
+
+function isTimeZone(value: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export const PlannerRequestSchema = z.object({
   /** Continues an earlier exchange; an unknown or expired ID starts a new one. */
@@ -16,6 +25,9 @@ export const PlannerRequestSchema = z.object({
   near: LatLngSchema.optional(),
   /** Stops currently shown to the user, so that "add a pharmacy" edits them. */
   stops: z.array(RouteStopSchema).max(MAX_STOPS + 1),
+  arriveBy: RouteRequestSchema.shape.arriveBy,
+  /** Needed to understand times such as "by 4:30". */
+  timeZone: z.string().max(64).refine(isTimeZone, 'Unknown time zone'),
 });
 
 const conversationId = z.uuid();

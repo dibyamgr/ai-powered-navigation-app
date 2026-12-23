@@ -19,6 +19,9 @@ import { SaveTripForm } from '../features/saved-trips/save-trip-form';
 import { SavedTripsPanel } from '../features/saved-trips/saved-trips-panel';
 import { fetchTrip } from '../features/saved-trips/use-saved-trips';
 import { useSession } from '../features/session/use-session';
+import { DeadlineField } from '../features/trip/deadline-field';
+import { DeadlineOptions, DeadlineStatus } from '../features/trip/deadline-notice';
+import type { TripRevision } from '../features/trip/deadline-notice';
 import { MAX_PLACES } from '../features/trip/draft-stops';
 import { RouteSummary } from '../features/trip/route-summary';
 import { StopList } from '../features/trip/stop-list';
@@ -36,6 +39,11 @@ const VIEWS: { view: View; label: string }[] = [
   { view: 'plan', label: 'Plan a trip' },
   { view: 'saved', label: 'Saved trips' },
 ];
+
+/** Brings the choices for a late trip into view when they appear. */
+const scrollIntoView = (element: HTMLElement | null) => {
+  element?.scrollIntoView({ block: 'nearest' });
+};
 
 export function App() {
   const start = useStartPoint();
@@ -76,24 +84,41 @@ export function App() {
       const { location, place } = route.origin;
       start.choose(place ? { source: 'place', location, place } : { source: 'manual', location });
       planner.dispatch({ type: 'replaced', stops: route.stops });
+      planner.setArriveBy(undefined);
       setView('plan');
     },
   });
 
   const getNear = () => start.point?.location ?? mapCenter.current;
   const { stops, route, request } = planner;
-  const assistant = useAssistant({ start: start.point, stops, getNear });
+  const isLate = route?.deadline !== undefined && route.deadline.slackSeconds < 0;
+  const assistant = useAssistant({
+    start: start.point,
+    stops,
+    arriveBy: planner.arriveBy,
+    getNear,
+  });
 
   // Hides the actions of the current trip while its replacement awaits a decision.
   const isReviewing = assistant.reply?.type === 'proposal';
 
-  const acceptProposal = (proposed: RoutePlan) => {
+  /** Uses the start of a proposal, which is the current one unless the request named a place. */
+  const adoptStart = (proposed: RoutePlan) => {
     const { location, place } = proposed.origin;
-    // Without a place, the proposal began at the start point that is already set.
     const from = place ? { source: 'place' as const, location, place } : start.point;
+    if (from && from !== start.point) start.choose(from);
+    return from;
+  };
+  const acceptProposal = (proposed: RoutePlan) => {
+    const from = adoptStart(proposed);
     if (!from) return;
-    if (from !== start.point) start.choose(from);
     planner.adoptRoute(from, proposed);
+    assistant.dismiss();
+  };
+  const reviseTrip = (current: RoutePlan, revision: TripRevision) => {
+    const from = adoptStart(current);
+    if (!from) return;
+    planner.reviseRoute(from, current, revision);
     assistant.dismiss();
   };
 
@@ -205,6 +230,7 @@ export function App() {
                         hasStart={start.point !== undefined}
                         hasStops={stops.length > 0}
                         onAccept={acceptProposal}
+                        onRevise={reviseTrip}
                         onAddPlace={(place) => {
                           planner.dispatch({ type: 'added', place, category: 'other' });
                         }}
@@ -257,6 +283,22 @@ export function App() {
                       />
                       <StopList stops={stops} route={route} dispatch={planner.dispatch} />
                     </div>
+                    {!isPicking && stops.length > 0 && (
+                      <section aria-label="Arrival time" className="space-y-3">
+                        <DeadlineField arriveBy={planner.arriveBy} onChange={planner.setArriveBy} />
+                        {isLate && !isReviewing && (
+                          <div ref={scrollIntoView}>
+                            <DeadlineOptions
+                              route={route}
+                              isDisabled={planner.isPlanning}
+                              onRevise={(revision) => {
+                                reviseTrip(route, revision);
+                              }}
+                            />
+                          </div>
+                        )}
+                      </section>
+                    )}
 
                     {!isPicking && (
                       <section aria-label="Add places" className="border-line border-t pt-5">
@@ -305,6 +347,7 @@ export function App() {
                   {route && request && (
                     <>
                       <RouteSummary route={route} />
+                      {route.deadline && <DeadlineStatus {...route.deadline} />}
                       <div className="grid grid-cols-2 gap-2">
                         <Button
                           onClick={() => {

@@ -29,6 +29,8 @@ export interface NavigationState {
   status: 'driving' | 'visiting' | 'arrived';
   /** Covers the stops that remained when it was calculated. */
   route: RoutePlan;
+  /** Arrival deadline of the trip, kept when the route is recalculated. */
+  arriveBy: string | undefined;
   track: Track;
   /** Index in `route` of the stop being driven to or visited. */
   stopIndex: number;
@@ -87,6 +89,7 @@ export function navigationReducer(
       if (state.status !== 'driving') return { ...state, pending: undefined };
       return {
         ...start(action.route, action.at),
+        arriveBy: state.arriveBy,
         passedStops: state.passedStops + state.stopIndex,
         fix: state.fix,
         isSimulated: state.isSimulated,
@@ -105,6 +108,7 @@ export function navigationReducer(
 const start = (route: RoutePlan, at: number): NavigationState => ({
   status: 'driving',
   route,
+  arriveBy: route.deadline?.at,
   track: createTrack(route),
   stopIndex: 0,
   passedStops: 0,
@@ -197,6 +201,8 @@ export interface NavigationEstimate {
   legProgress: number;
   metersToStop: number;
   stops: StopEstimate[];
+  /** Time left at the destination, negative when late. Set only for a trip with a deadline. */
+  slackSeconds: number | undefined;
 }
 
 /** Remaining distances and arrival times, scaled from the provider's figures for each leg. */
@@ -228,7 +234,12 @@ export function estimate(state: NavigationState): NavigationEstimate {
       arriveAt: new Date(now + secondsAway * 1000).toISOString(),
     };
   });
+  const arriveAt = stops.at(-1)?.arriveAt;
   return {
+    slackSeconds:
+      state.arriveBy && arriveAt
+        ? (Date.parse(state.arriveBy) - Date.parse(arriveAt)) / 1000
+        : undefined,
     legProgress: 1 - remaining,
     metersToStop: remaining * (currentLeg?.distanceMeters ?? 0),
     stops,

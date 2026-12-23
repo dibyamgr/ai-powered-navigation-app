@@ -54,7 +54,11 @@ export function draftStopsReducer(stops: DraftStop[], action: DraftStopsAction):
   }
 }
 
-export function toRouteRequest(start: StartPoint, stops: DraftStop[]): RouteRequest {
+export function toRouteRequest(
+  start: StartPoint,
+  stops: DraftStop[],
+  arriveBy?: string,
+): RouteRequest {
   return {
     origin: toRouteOrigin(start),
     stops: stops.map(({ place, category, durationMinutes }, index) => ({
@@ -63,5 +67,6 @@ export function toRouteRequest(start: StartPoint, stops: DraftStop[]): RouteRequ
       // The journey ends on arrival, so a visit at the destination is not part of it.
       durationMinutes: index === stops.length - 1 ? 0 : durationMinutes,
     })),
+    arriveBy,
   };
 }

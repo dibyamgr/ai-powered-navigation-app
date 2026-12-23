@@ -28,6 +28,7 @@ export interface PlannerDependencies {
   logger: Logger;
   /** Limit for the whole turn, covering every model and map call. */
   timeoutMs: number;
+  now?: () => Date;
 }
 
 export class PlannerService {
@@ -35,11 +36,12 @@ export class PlannerService {
 
   async reply(userId: string, request: PlannerRequest, traceId: string): Promise<PlannerReply> {
     const { model, maps, routes, conversations, timeoutMs, logger } = this.deps;
+    const now = this.deps.now?.() ?? new Date();
     const startedAt = performance.now();
     const signal = AbortSignal.timeout(timeoutMs);
     const conversation = conversations.open(userId, request.conversationId);
     conversation.addMessage('user', request.message);
-    const turn = new PlanningTurn(model, maps, routes, conversation, request, signal);
+    const turn = new PlanningTurn(model, maps, routes, conversation, request, signal, now);
 
     let outcome: TurnOutcome;
     try {

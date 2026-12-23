@@ -113,6 +113,8 @@ export class NavigationSession {
         category,
         durationMinutes,
       })),
+      // The deadline is compared here instead of on the server, where a late trip would cost
+      // several extra route requests on every refresh.
     }).then(
       (received) => {
         settle({ type: 'rerouted', route: received, at: Date.now() });

@@ -38,8 +38,9 @@ Single source of progress. A box is ticked only when the work is merged and its 
 
 ## M4 Constraint solving
 
-- [ ] Constraint model and deterministic feasibility check (FR-CON-01..02)
-- [ ] Conflict explanation and alternatives (FR-CON-03)
+- [x] Arrival deadline: typed or set by hand, checked by the server, kept while driving (FR-CON-02)
+- [x] Lateness and alternatives: leave out stops or move the deadline (FR-CON-03)
+- [ ] Other constraints: opening hours, maximum detour, accessible parking (FR-CON-01)
 - [ ] Ordering strategies and route comparison (FR-CON-04, FR-RTE-04)
 
 ## M5 Live navigation

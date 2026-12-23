@@ -56,6 +56,7 @@ export function createTestApi() {
         log: new DrizzlePlannerLog(db),
         logger,
         timeoutMs,
+        now: () => now,
       }),
       trips: new TripService(new DrizzleTripRepository(db), maps.source),
       checkDatabase: () => Promise.resolve(),

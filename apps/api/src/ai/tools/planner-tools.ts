@@ -53,6 +53,21 @@ const TOOLS = {
         .min(1)
         .max(MAX_STOPS + 1)
         .describe('Every stop in travel order; the last one is the destination'),
+      arriveByTime: z
+        .string()
+        .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'must be HH:MM in 24-hour form')
+        .nullable()
+        .describe('Arrival deadline as a clock time, HH:MM in 24-hour form'),
+      arriveWithinMinutes: z
+        .number()
+        .int()
+        .min(1)
+        .max(1440)
+        .nullable()
+        .describe('Arrival deadline given as a duration from now, such as "in 20 minutes"'),
+      dropDeadline: z
+        .boolean()
+        .describe('true only when the user no longer wants the current deadline'),
       unsupported: z
         .array(z.string().trim().min(1).max(120))
         .max(3)
