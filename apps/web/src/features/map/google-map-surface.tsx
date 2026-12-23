@@ -112,13 +112,17 @@ function RouteLayer({ path, vehicle }: { path: LatLng[]; vehicle: VehicleSource 
     if (map) lines.current?.show(path, !isMotionReduced);
   }, [map, path, isMotionReduced]);
 
-  useEffect(
-    () =>
-      vehicle?.subscribe((pose) => {
-        lines.current?.follow(pose);
-      }),
-    [vehicle],
-  );
+  useEffect(() => {
+    if (!vehicle) return;
+    const unsubscribe = vehicle.subscribe((pose) => {
+      lines.current?.follow(pose);
+    });
+    return () => {
+      unsubscribe();
+      // Clears the travelled part, which would otherwise stay visible after the drive.
+      lines.current?.show(path, false);
+    };
+  }, [vehicle, path]);
   return null;
 }
 
@@ -151,7 +155,7 @@ function VehicleLayer({ vehicle, isFollowing }: { vehicle: VehicleSource; isFoll
 
   useEffect(() => {
     if (!map || !isFollowing) return;
-    return followVehicle(map, vehicle, { coveredLeft: coveredLeft(map), isMotionReduced });
+    return followVehicle(map, vehicle, { getCoveredLeft: () => coveredLeft(map), isMotionReduced });
   }, [map, vehicle, isFollowing, isMotionReduced]);
 
   useEffect(

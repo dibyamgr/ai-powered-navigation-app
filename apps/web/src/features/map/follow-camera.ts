@@ -12,8 +12,8 @@ const LOWERED_SHARE = 0.18;
 const EQUATOR_METERS_PER_PIXEL = 156_543.034;
 
 interface FollowOptions {
-  /** Width of the map covered by a panel on its left. */
-  coveredLeft: number;
+  /** Width of the map covered by a panel on its left. Changes when the window is resized. */
+  getCoveredLeft: () => number;
   isMotionReduced: boolean;
 }
 
@@ -21,7 +21,7 @@ interface FollowOptions {
 export function followVehicle(
   map: google.maps.Map,
   vehicle: VehicleSource,
-  { coveredLeft, isMotionReduced }: FollowOptions,
+  { getCoveredLeft, isMotionReduced }: FollowOptions,
 ): () => void {
   const start = {
     center: map.getCenter()?.toJSON() ?? vehicle.pose.location,
@@ -37,7 +37,7 @@ export function followVehicle(
     const metersPerPixel =
       (EQUATOR_METERS_PER_PIXEL * Math.cos((location.lat * Math.PI) / 180)) / 2 ** zoom;
     const ahead = (heading * Math.PI) / 180;
-    const left = move(location, ahead - Math.PI / 2, (coveredLeft / 2) * metersPerPixel);
+    const left = move(location, ahead - Math.PI / 2, (getCoveredLeft() / 2) * metersPerPixel);
     return move(left, ahead, map.getDiv().clientHeight * LOWERED_SHARE * metersPerPixel);
   };
 
@@ -71,8 +71,13 @@ export function followVehicle(
   const unsubscribe = vehicle.subscribe(() => {
     if (!isEntering) follow();
   });
+  const resizing = new ResizeObserver(() => {
+    if (!isEntering) follow();
+  });
+  resizing.observe(map.getDiv());
   return () => {
     unsubscribe();
+    resizing.disconnect();
     if (frame !== undefined) cancelAnimationFrame(frame);
   };
 }
