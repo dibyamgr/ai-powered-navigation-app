@@ -19,20 +19,19 @@ export function SavedTripsPanel({ hasSession, isOpening, onOpen }: SavedTripsPan
   const trips = data?.trips ?? [];
 
   return (
-    <section aria-labelledby="saved-heading" className="space-y-4">
-      <h2 id="saved-heading" className="text-lg font-semibold">
-        Saved trips
-      </h2>
+    <section aria-label="Saved trips" className="space-y-4">
       {error && <ErrorNotice error={error} />}
       {remove.error && <ErrorNotice error={remove.error} />}
       {data && trips.length === 0 && (
-        <p className="text-ink-soft text-sm">Trips you save appear here.</p>
+        <p className="text-ink-soft text-sm">
+          Trips you save appear here. Plan a route, then choose Save trip.
+        </p>
       )}
-      <ul className="space-y-4">
+      <ul className="divide-line divide-y">
         {trips.map((trip) => (
-          <li key={trip.id} className="border-line space-y-2 border-t pt-3">
+          <li key={trip.id} className="space-y-3 py-4 first:pt-0">
             <div className="text-sm">
-              <p className="font-semibold">{trip.title}</p>
+              <p className="text-base leading-snug font-bold">{trip.title}</p>
               <p className="text-ink-soft">
                 {trip.stopCount === 1 ? '1 place' : `${trip.stopCount} places`}, saved{' '}
                 {formatDate(trip.createdAt)}

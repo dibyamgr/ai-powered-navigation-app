@@ -52,6 +52,7 @@ interface Call {
 }
 let calls: Call[];
 let failures: Record<string, number>;
+let failureCode: string;
 let savedOrigin: RouteRequest['origin'];
 let hasSavedTrip: boolean;
 
@@ -60,7 +61,7 @@ function respond({ method, path, body }: Call): Response {
   if (failures[route]) {
     failures[route] -= 1;
     return Response.json(
-      { error: { code: 'PROVIDER_UNAVAILABLE', message: 'Service down.', requestId: '1' } },
+      { error: { code: failureCode, message: 'Service down.', requestId: '1' } },
       { status: 503 },
     );
   }
@@ -114,6 +115,7 @@ const planTrip = async () => {
 beforeEach(() => {
   calls = [];
   failures = {};
+  failureCode = 'PROVIDER_UNAVAILABLE';
   hasSavedTrip = false;
   savedOrigin = { source: 'device', location: { lat: 47.5, lng: -52.7 } };
   vi.stubGlobal('fetch', (path: string, init: RequestInit) => {
@@ -208,6 +210,7 @@ describe('an existing saved trip', () => {
         <App />
       </QueryClientProvider>,
     );
+    await press('Saved trips');
     await screen.findByText('Clinic visit');
   });
 
@@ -217,10 +220,17 @@ describe('an existing saved trip', () => {
     expect(screen.getByText('Point chosen on the map')).toBeTruthy();
   });
 
+  it('explains why a sample trip cannot be opened with another provider', async () => {
+    failures['POST /api/routes'] = 1;
+    failureCode = 'PLACE_NOT_FOUND';
+    await press('Open Clinic visit');
+    expect((await screen.findByRole('alert')).textContent).toMatch(/invented sample places/);
+  });
+
   it('is deleted only after a second confirmation', async () => {
     await press('Delete Clinic visit');
     expect(callsTo('DELETE', `/api/trips/${TRIP_ID}`)).toHaveLength(0);
     await press('Delete this trip');
-    expect(await screen.findByText('Trips you save appear here.')).toBeTruthy();
+    expect(await screen.findByText(/Trips you save appear here/)).toBeTruthy();
   });
 });

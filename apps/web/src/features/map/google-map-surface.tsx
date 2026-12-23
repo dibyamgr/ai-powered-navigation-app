@@ -3,7 +3,6 @@ import {
   APILoadingStatus,
   APIProvider,
   Map,
-  Pin,
   Polyline,
   useApiLoadingStatus,
   useMap,
@@ -12,7 +11,14 @@ import { useEffect } from 'react';
 
 import type { LatLng } from '@app/contracts';
 
+import { StartPin, StopPin } from './map-pins';
 import type { MapSurfaceProps } from './map-surface';
+import { useRevealedPath } from './use-revealed-path';
+
+const FIT_MARGIN = 64;
+/** Space taken by the floating trip panel, which overlaps the map from this width up. */
+const PANEL_BREAKPOINT = 768;
+const PANEL_SPACE = 440;
 
 interface GoogleMapSurfaceProps extends MapSurfaceProps {
   apiKey: string;
@@ -35,32 +41,67 @@ export function GoogleMapSurface({
       <LoadFailureWatcher onLoadFailure={onLoadFailure} />
       <Map
         mapId={mapId}
-        center={center}
+        defaultCenter={center}
         defaultZoom={13}
         gestureHandling="greedy"
         streetViewControl={false}
         mapTypeControl={false}
+        fullscreenControl={false}
+        cameraControl={false}
+        zoomControl
         onCenterChanged={(event) => {
           onCenterChange(event.detail.center);
         }}
       >
+        <FollowStart start={start} isRouteShown={route !== undefined} />
         {route && (
           <>
-            <Polyline path={route.path} strokeColor="#12303a" strokeWeight={6} />
+            <RouteLine path={route.path} />
             <FitToPath path={route.path} />
           </>
         )}
-        {start && <AdvancedMarker position={start} title="Start" />}
+        {start && (
+          <AdvancedMarker position={start} title="Start" anchorLeft="-50%" anchorTop="-50%">
+            <StartPin />
+          </AdvancedMarker>
+        )}
         {stops.map((stop, index) => (
           <AdvancedMarker key={stop.id} position={stop.location} title={stop.name}>
-            <Pin background="#b83a1c" borderColor="#12303a" glyphColor="#ffffff">
-              {index + 1}
-            </Pin>
+            <StopPin index={index} />
           </AdvancedMarker>
         ))}
       </Map>
     </APIProvider>
   );
+}
+
+/** The white casing keeps the line legible over busy streets. */
+function RouteLine({ path }: { path: LatLng[] }) {
+  const revealed = useRevealedPath(path);
+  return (
+    <>
+      <Polyline path={revealed} strokeColor="#ffffff" strokeWeight={9} zIndex={1} />
+      <Polyline path={revealed} strokeColor="#2f3fd6" strokeWeight={5} zIndex={2} />
+    </>
+  );
+}
+
+/**
+ * Moves the map once for each new start. The map is otherwise uncontrolled, because feeding
+ * its centre back on every change would interrupt its own zoom animations.
+ */
+function FollowStart({
+  start,
+  isRouteShown,
+}: {
+  start: LatLng | undefined;
+  isRouteShown: boolean;
+}) {
+  const map = useMap();
+  useEffect(() => {
+    if (map && start && !isRouteShown) map.panTo(start);
+  }, [map, start, isRouteShown]);
+  return null;
 }
 
 function FitToPath({ path }: { path: LatLng[] }) {
@@ -69,7 +110,13 @@ function FitToPath({ path }: { path: LatLng[] }) {
     if (!map || path.length === 0) return;
     const bounds = new google.maps.LatLngBounds();
     for (const point of path) bounds.extend(point);
-    map.fitBounds(bounds, 64);
+    const isPanelOverMap = map.getDiv().clientWidth >= PANEL_BREAKPOINT;
+    map.fitBounds(bounds, {
+      top: FIT_MARGIN,
+      right: FIT_MARGIN,
+      bottom: FIT_MARGIN,
+      left: isPanelOverMap ? PANEL_SPACE + FIT_MARGIN : FIT_MARGIN,
+    });
   }, [map, path]);
   return null;
 }

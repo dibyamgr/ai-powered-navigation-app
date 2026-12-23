@@ -20,7 +20,8 @@ Single source of progress. A box is ticked only when the work is merged and its 
 - [x] Manual multi-stop planner UI and route display (FR-RTE-03, FR-FBK-01)
 - [x] Demo seed data: `npm run db:seed`
 - [x] Save, list, view and delete trips with idempotency (FR-HIS-01..03, NFR-REL-02)
-- [ ] Check search, routes and the map against live Google services (needs keys)
+- [x] Check search, routes and the map against live Google services
+- [x] Map-first interface: floating trip panel, timetable, numbered pins, phone layout, reduced motion
 
 ## M3 Agentic orchestrator
 

@@ -13,35 +13,35 @@ export function SaveTripForm({ request }: { request: RouteRequest }) {
 
   if (save.isSuccess) {
     return (
-      <p role="status" className="bg-shoal rounded-md p-3 text-sm">
+      <p role="status" className="text-open text-sm font-semibold">
         Saved as “{save.data.title}”.
       </p>
     );
   }
   return (
     <form
-      className="space-y-3"
+      className="space-y-2"
       onSubmit={(event) => {
         event.preventDefault();
         if (title.trim()) save.mutate({ ...request, title });
       }}
     >
-      <label className="block text-sm font-semibold">
-        Trip name
+      <div className="flex gap-2">
         <input
+          aria-label="Trip name"
           value={title}
           maxLength={80}
           required
           onChange={(event) => {
             setTitle(event.target.value);
           }}
-          className="border-ink/40 mt-1 block min-h-11 w-full rounded-md border bg-white px-3 font-normal"
+          className="border-line hover:border-ink-soft min-h-11 min-w-0 flex-1 rounded-lg border bg-white px-3"
         />
-      </label>
+        <Button type="submit" disabled={save.isPending}>
+          Save trip
+        </Button>
+      </div>
       {save.error && <ErrorNotice error={save.error} />}
-      <Button type="submit" variant="secondary" disabled={save.isPending}>
-        Save trip
-      </Button>
     </form>
   );
 }
