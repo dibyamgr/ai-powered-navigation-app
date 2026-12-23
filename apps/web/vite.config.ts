@@ -9,6 +9,6 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     // Same-origin API access keeps the session cookie first-party, as in production.
-    proxy: { '/api': 'http://localhost:3000' },
+    proxy: { '/api': process.env.API_ORIGIN ?? 'http://localhost:3000' },
   },
 });

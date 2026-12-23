@@ -27,7 +27,7 @@ The planner needs a model that calls tools with validated arguments and answers 
 
 - One key and one bill can cover planning, images and speech.
 - The provider remains replaceable: only its adapter knows OpenAI's request format.
-- A first comparison on 2026-12-22 ran 11 scenarios once per model, with sample places. It is indicative only; the evaluation suite replaces it.
+- The [evaluation suite](../evaluation.md) confirmed `gpt-6.1-terra`: 54 of 54 runs, against 52 of 54 for `gpt-6-luna`. The first comparison below, with 11 scenarios run once, is kept for the record.
 
 | Model           | Sensible result | Slowest turn | Typical tokens per turn (input / output) |
 | --------------- | --------------- | ------------ | ---------------------------------------- |

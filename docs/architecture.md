@@ -233,3 +233,7 @@ Every private table references `users` with `ON DELETE CASCADE`, so deleting the
 | ----------- | ---------- | ------------------------------------------------ |
 | `nav_owner` | Migrations | Owns the database and schema objects             |
 | `nav_app`   | API        | `SELECT`, `INSERT`, `UPDATE`, `DELETE` on tables |
+
+## Data retention
+
+The API removes expired data when it starts and then once a day: visitors whose last session has ended, with everything that belongs to them; trips after 90 days; planner events after 30 days; and idempotency keys after one day. The logs show only the counts.

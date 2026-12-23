@@ -4,7 +4,7 @@ export interface SamplePlace extends Place {
   category: StopCategory;
 }
 
-const sample = (
+export const sample = (
   id: string,
   name: string,
   category: StopCategory,

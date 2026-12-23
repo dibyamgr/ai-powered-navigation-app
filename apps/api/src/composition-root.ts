@@ -10,6 +10,8 @@ import { createApp } from './app';
 import { FakeMappingProvider } from './modules/places/infrastructure/fake-mapping-provider';
 import { GoogleMappingProvider } from './modules/places/infrastructure/google-mapping-provider';
 import { RouteService } from './modules/routing/application/route-service';
+import { RetentionService } from './modules/retention/application/retention-service';
+import { DrizzleRetentionRepository } from './modules/retention/infrastructure/drizzle-retention-repository';
 import { SessionService } from './modules/sessions/application/session-service';
 import { DrizzleSessionRepository } from './modules/sessions/infrastructure/drizzle-session-repository';
 import { TripService } from './modules/trips/application/trip-service';
@@ -51,5 +53,6 @@ export function compose(config: Config, logger: Logger) {
     trustProxyHops: config.trustProxyHops,
   });
 
-  return { app, close };
+  const retention = new RetentionService(new DrizzleRetentionRepository(db), logger);
+  return { app, retention, close };
 }

@@ -10,7 +10,8 @@
     "typecheck": "tsc -p tsconfig.json",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file-if-exists=../../.env src/platform/db/migrate.ts",
-    "db:seed": "tsx --env-file-if-exists=../../.env src/platform/db/seed.ts"
+    "db:seed": "tsx --env-file-if-exists=../../.env src/platform/db/seed.ts",
+    "eval": "tsx --env-file-if-exists=../../.env src/evaluation/evaluate.ts"
   },
   "dependencies": {
     "@app/contracts": "*",

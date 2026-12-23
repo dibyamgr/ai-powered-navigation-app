@@ -37,11 +37,13 @@ To run the complete stack in containers instead, use `docker compose up --build`
 
 ## Checks
 
-| Command         | Purpose                                          |
-| --------------- | ------------------------------------------------ |
-| `npm run check` | Formatting, lint, types and tests                |
-| `npm test`      | Tests only; they need no network, keys or Docker |
-| `npm run build` | Production builds of the API and web app         |
+| Command            | Purpose                                                                                |
+| ------------------ | -------------------------------------------------------------------------------------- |
+| `npm run check`    | Formatting, lint, types and tests                                                      |
+| `npm test`         | Tests only; they need no network, keys or Docker                                       |
+| `npm run test:e2e` | Browser journeys and accessibility checks; first run `npx playwright install chromium` |
+| `npm run eval`     | Planner evaluation with the live model, about $0.15; see [results](docs/evaluation.md) |
+| `npm run build`    | Production builds of the API and web app                                               |
 
 ## Documentation
 

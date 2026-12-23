@@ -32,7 +32,7 @@ export function DeadlineField({ arriveBy, onChange }: DeadlineFieldProps) {
           {label !== formatTime(arriveBy) && <span className="text-ink-soft text-sm">{label}</span>}
           <Button
             variant="quiet"
-            aria-label="Remove arrival deadline"
+            aria-label="Clear arrival deadline"
             onClick={() => {
               onChange(undefined);
             }}

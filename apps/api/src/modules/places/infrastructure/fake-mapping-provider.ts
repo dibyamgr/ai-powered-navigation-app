@@ -30,9 +30,21 @@ export function straightLineMeters(a: LatLng, b: LatLng): number {
   return 2 * EARTH_RADIUS_METERS * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
+/** One letter added or missing in a longer word, which a real provider would correct. */
+function isTypo(word: string, known: string): boolean {
+  const [short, long] = word.length < known.length ? [word, known] : [known, word];
+  if (short.length < 5 || long.length !== short.length + 1) return false;
+  return Array.from(
+    { length: long.length },
+    (_, index) => long.slice(0, index) + long.slice(index + 1),
+  ).includes(short);
+}
+
 /** Deterministic offline provider. Routes are straight lines with estimated times. */
 export class FakeMappingProvider implements MappingProvider {
   readonly source = 'fake';
+
+  constructor(private readonly places: SamplePlace[] = SAMPLE_PLACES) {}
 
   searchPlaces(query: string, near?: LatLng): Promise<Place[]> {
     const words = query
@@ -40,9 +52,11 @@ export class FakeMappingProvider implements MappingProvider {
       .split(/\s+/)
       .filter((word) => word !== '' && !GENERIC_WORDS.has(word))
       .map((word) => SYNONYMS[word] ?? word);
-    const matches = SAMPLE_PLACES.filter((place) => {
+    const matches = this.places.filter((place) => {
       const text = `${place.name} ${place.category}`.toLowerCase();
-      return words.every((word) => text.includes(word));
+      return words.every(
+        (word) => text.includes(word) || text.split(' ').some((known) => isTypo(word, known)),
+      );
     });
     if (near) {
       matches.sort(
@@ -53,7 +67,7 @@ export class FakeMappingProvider implements MappingProvider {
   }
 
   findPlace(placeId: string): Promise<Place | undefined> {
-    const found = SAMPLE_PLACES.find((place) => place.placeId === placeId);
+    const found = this.places.find((place) => place.placeId === placeId);
     return Promise.resolve(found && toPlace(found));
   }
 
