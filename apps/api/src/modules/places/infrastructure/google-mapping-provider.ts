@@ -3,7 +3,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
 
 import { PlaceSchema } from '@app/contracts';
-import type { Availability, LatLng, Place } from '@app/contracts';
+import type { Availability, LatLng, Maneuver, Place } from '@app/contracts';
 
 import { MappingProviderError } from '../application/mapping-provider';
 import type { ComputedRoute, MappingProvider } from '../application/mapping-provider';
@@ -23,6 +23,8 @@ const PLACE_FIELDS = [
 const ROUTE_FIELDS = [
   'routes.legs.distanceMeters',
   'routes.legs.duration',
+  'routes.legs.steps.distanceMeters',
+  'routes.legs.steps.navigationInstruction',
   'routes.polyline.encodedPolyline',
 ];
 const MAX_RESULTS = 8;
@@ -44,6 +46,17 @@ const GooglePlaceSchema = z.object({
     .optional(),
 });
 
+const GoogleStepsSchema = z
+  .array(
+    z.object({
+      distanceMeters: z.number().default(0),
+      navigationInstruction: z
+        .object({ maneuver: z.string().default(''), instructions: z.string().default('') })
+        .optional(),
+    }),
+  )
+  .default([]);
+
 /** Zero values are omitted from Google's JSON replies. */
 const GoogleRoutesSchema = z.object({
   routes: z
@@ -56,6 +69,7 @@ const GoogleRoutesSchema = z.object({
               .string()
               .regex(/^\d+(\.\d+)?s$/)
               .default('0s'),
+            steps: GoogleStepsSchema,
           }),
         ),
         polyline: z.object({ encodedPolyline: z.string() }),
@@ -122,6 +136,7 @@ export class GoogleMappingProvider implements MappingProvider {
       legs: route.legs.map((leg) => ({
         distanceMeters: Math.round(leg.distanceMeters),
         travelSeconds: Math.round(Number.parseFloat(leg.duration)),
+        maneuvers: toManeuvers(leg.steps),
       })),
       path: decodePath(route.polyline.encodedPolyline),
     };
@@ -171,6 +186,44 @@ function toPlace(place: z.infer<typeof GooglePlaceSchema>): Place {
     openNow: toAvailability(place.currentOpeningHours?.openNow),
     accessibleParking: toAvailability(place.accessibilityOptions?.wheelchairAccessibleParking),
     source: 'google',
+  });
+}
+
+const DIRECTIONS: Record<string, Maneuver['direction']> = {
+  TURN_LEFT: 'left',
+  TURN_SHARP_LEFT: 'left',
+  TURN_RIGHT: 'right',
+  TURN_SHARP_RIGHT: 'right',
+  TURN_SLIGHT_LEFT: 'slightLeft',
+  RAMP_LEFT: 'slightLeft',
+  FORK_LEFT: 'slightLeft',
+  TURN_SLIGHT_RIGHT: 'slightRight',
+  RAMP_RIGHT: 'slightRight',
+  FORK_RIGHT: 'slightRight',
+  UTURN_LEFT: 'uTurn',
+  UTURN_RIGHT: 'uTurn',
+  ROUNDABOUT_LEFT: 'roundabout',
+  ROUNDABOUT_RIGHT: 'roundabout',
+  MERGE: 'merge',
+};
+const MAX_INSTRUCTION_LENGTH = 300;
+
+/** Each instruction applies where its step begins. */
+function toManeuvers(steps: z.infer<typeof GoogleStepsSchema>): Maneuver[] {
+  let metersIntoLeg = 0;
+  return steps.flatMap(({ distanceMeters, navigationInstruction }) => {
+    const startsAt = Math.round(metersIntoLeg);
+    metersIntoLeg += distanceMeters;
+    // Later lines hold remarks such as "Destination will be on the right".
+    const text = navigationInstruction?.instructions.split('\n')[0]?.trim();
+    if (!text) return [];
+    return [
+      {
+        direction: DIRECTIONS[navigationInstruction?.maneuver ?? ''] ?? 'straight',
+        text: text.slice(0, MAX_INSTRUCTION_LENGTH),
+        metersIntoLeg: startsAt,
+      },
+    ];
   });
 }
 

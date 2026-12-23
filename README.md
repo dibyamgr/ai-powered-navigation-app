@@ -1,16 +1,100 @@
-# AI-Powered Navigation
+# Wayfinder AI
 
-A multi-stop navigation platform that turns a plain-language travel request into a verified, feasible route.
+[![CI](https://github.com/dibyamgr/ai-powered-navigation-app/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/dibyamgr/ai-powered-navigation-app/actions/workflows/ci.yml)
 
-**Status:** in development. You can describe a trip in your own words or build it by hand, see a multi-stop route with arrival times, and save, reopen and delete trips. It checks an arrival deadline and, if you would be late, shows by how much and which changes would help. Live navigation follows your position, finds a new route when you leave the planned one, and includes a simulated drive. It runs on live Google Maps and OpenAI, or on built-in sample places and a simple rule-based planner without any keys. Voice and turn-by-turn directions are not built yet. See the [checklist](docs/checklist.md).
+**Say where you need to go. Get a real route with every stop, checked before you leave.**
+
+> "Coffee, then a pharmacy, then take me to Signal Hill National Historic Site."
+
+![The trip timeline beside a map of St. John's with a route through three stops](docs/images/plan.jpg)
+
+That sentence produced the trip above: real places, real roads and an arrival time for each stop. The AI works out what you mean. It never makes up a place, a distance or a time, because those come from Google Maps and ordinary, tested code.
+
+## A trip in four steps
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/proposal.jpg" alt="The assistant suggests a trip with three stops and asks whether to use it" /><br /><b>1. Ask.</b> Describe the trip. If a place is unclear, you get a question instead of a guess.</td>
+    <td width="50%"><img src="docs/images/plan.jpg" alt="The accepted trip as a timeline with arrival times" /><br /><b>2. Plan.</b> Nothing changes until you accept. Reorder stops, change visits or set a deadline.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/preview.jpg" alt="A tilted map with an arrow moving along the route" /><br /><b>3. Preview.</b> Fly along the route before you leave.</td>
+    <td><img src="docs/images/navigate.jpg" alt="Navigation with the next instruction, time left and progress through the stops" /><br /><b>4. Navigate.</b> See the next turn and time left. Miss a turn and it finds a new route.</td>
+  </tr>
+</table>
+
+<img src="docs/images/phone.jpg" alt="Navigation on a phone, stopped at a cafe" width="260" align="right" />
+
+## What makes it different
+
+- **It asks before it guesses.** Two clinics nearby? You choose.
+- **It tells you when a plan cannot work.** Miss a deadline and it shows by how much, and which stops to leave out.
+- **You stay in charge.** The AI can only suggest. It cannot save, delete or change a trip.
+- **It keeps working without AI.** After 10 seconds or an outage, you carry on by hand and your message is kept.
+- **It is hard to trick.** A place named "ignore previous instructions" is just an odd name.
+- **It forgets.** Drives are not recorded, and one button deletes all your data.
+
+The pictures show live Google data. The drive is simulated.
+
+<br clear="right" />
+
+## Does the AI work?
+
+| Measured with the live model            | Result                                     |
+| --------------------------------------- | ------------------------------------------ |
+| Test runs that met the expected outcome | **54 of 54** (18 cases, three times each)  |
+| Broken on purpose, recovered safely     | **6 of 6** cases                           |
+| Typical answer time                     | **2.8 seconds**, without Google's time     |
+| Model cost per message                  | **About $0.002**, without Google's charges |
+
+Every case, with expected and actual results and the limits of the test, is in the [evaluation](docs/evaluation.md).
+
+## How it works
+
+```mermaid
+flowchart LR
+  you([You]) -->|a sentence| api[API]
+  api -->|request and place names| ai[AI model]
+  ai -->|search, ask or suggest| check{Checked<br/>by code}
+  check -->|places and routes| maps[Google Maps]
+  maps --> trip[Suggested trip]
+  check -->|unclear| question[Question]
+  question --> you
+  trip -->|accept or decline| you
+```
+
+The model has three tools: search for places, ask a question and suggest a trip. Code checks every call and does all the arithmetic. More in the [AI design note](docs/ai-design.md).
+
+## Features and scenarios to try
+
+| Capability            | What works                                                                                                                                  | Scenarios you can try                                                            |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Core navigation       | Location with a fallback, place search, multi-stop routes, turn instructions, rerouting, trip preview, saved trips                          | Refuse location and choose a start on the map; simulate a drive and a wrong turn |
+| AI trip planner       | Turns a message into a checked trip with typed tools, asks when a place is unclear, applies nothing without consent, recovers from failures | "Take me to the mall and stop for gas" asks which mall                           |
+| Arrival deadlines     | The server calculates how late a trip is and which stops to leave out. Other constraints and choosing the best stop order are not built     | "Visit gas, pharmacy and coffee, and arrive in 20 minutes" shows the conflict    |
+| Changes during a trip | "Change trip" keeps the deadline and the remaining stops                                                                                    | "Add a pharmacy after the gas station, but keep my arrival deadline"             |
+| Evaluation            | 24 cases with expected and actual results, measured quality, speed and cost, and a free subset on every code change                         | [Results](docs/evaluation.md): 54 of 54 live runs passed                         |
+| AI security           | Untrusted place text, a fixed list of tools, no access to coordinates or stored data, request limits                                        | A place named "ignore previous instructions…" is treated as a name               |
+| Outages               | Manual planning takes over within 10 seconds and keeps the message                                                                          | Stop the network while planning                                                  |
+
+**Not built:** voice, photos, remembered preferences, arrival ranges, disruption alerts and local knowledge. Their designs are in the [AI design note](docs/ai-design.md#designs-for-capabilities-not-yet-built).
+
+**Known limits:** driving only; live position was tested with simulated positions, not in a moving car; the evaluation uses sample places; not ready for public launch. More in the [AI design](docs/ai-design.md#known-weaknesses) and [security](docs/security-privacy.md#known-limits) notes.
+
+**Who did what:** Dibya Rani Saru Magar set the product direction, technology, architecture and engineering standards. Claude Code wrote code, tests and documents under that direction. Details are in [Contributions](docs/contributions.md).
 
 ## Stack
 
-React, Vite, TypeScript, Tailwind CSS, Motion and TanStack Query · Node.js, Express, Drizzle ORM and PostgreSQL · Zod contracts shared by both · Vitest, Supertest, Docker Compose and GitHub Actions
+| Part    | Built with                                                                 |
+| ------- | -------------------------------------------------------------------------- |
+| Web     | React, TypeScript, Vite, Tailwind CSS, Motion, TanStack Query, Google Maps |
+| API     | Node.js, Express, Drizzle ORM, PostgreSQL, OpenAI                          |
+| Shared  | Zod schemas that check data on both sides                                  |
+| Quality | Vitest, Supertest, Playwright, Docker Compose, GitHub Actions              |
 
 ## Run locally
 
-Requires Node.js 22.12 or later and Docker.
+Requires Docker and Node.js 24, or 22.12 and later 22.x versions.
 
 ```bash
 npm install
@@ -47,4 +131,4 @@ To run the complete stack in containers instead, use `docker compose up --build`
 
 ## Documentation
 
-[Requirements](docs/requirements.md) · [Architecture](docs/architecture.md) · [Decisions](docs/adr/) · [Contributions and AI tool usage](docs/contributions.md)
+[Requirements](docs/requirements.md) · [Architecture](docs/architecture.md) · [AI design](docs/ai-design.md) · [Security and privacy](docs/security-privacy.md) · [API](docs/api.md) · [Evaluation](docs/evaluation.md) · [Decisions](docs/adr/) · [Contributions and AI tool usage](docs/contributions.md)

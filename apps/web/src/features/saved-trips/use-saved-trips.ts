@@ -40,6 +40,13 @@ export function useSaveTrip() {
   });
 }
 
+/** Deletes this visitor with all trips and records. The caller then needs a new session. */
+export const useDeleteAllData = (onDeleted: () => void) =>
+  useMutation({
+    mutationFn: () => apiRequest('/api/session', z.undefined(), { method: 'DELETE' }),
+    onSuccess: onDeleted,
+  });
+
 /** Deletes one trip, or every trip when no ID is given. */
 export function useDeleteTrips() {
   const client = useQueryClient();

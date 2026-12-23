@@ -73,7 +73,24 @@ describe('routes', () => {
       reply({
         routes: [
           {
-            legs: [{ distanceMeters: 1500, duration: '165s' }, {}],
+            legs: [
+              {
+                distanceMeters: 1500,
+                duration: '165s',
+                steps: [
+                  { distanceMeters: 400, navigationInstruction: { instructions: 'Head north' } },
+                  { distanceMeters: 100 },
+                  {
+                    distanceMeters: 1000,
+                    navigationInstruction: {
+                      maneuver: 'TURN_RIGHT',
+                      instructions: 'Turn right onto Example St\nDestination will be on the left',
+                    },
+                  },
+                ],
+              },
+              {},
+            ],
             polyline: { encodedPolyline: ENCODED },
           },
         ],
@@ -81,8 +98,15 @@ describe('routes', () => {
     );
     const route = await maps.computeRoute(points);
     expect(route?.legs).toEqual([
-      { distanceMeters: 1500, travelSeconds: 165 },
-      { distanceMeters: 0, travelSeconds: 0 },
+      {
+        distanceMeters: 1500,
+        travelSeconds: 165,
+        maneuvers: [
+          { direction: 'straight', text: 'Head north', metersIntoLeg: 0 },
+          { direction: 'right', text: 'Turn right onto Example St', metersIntoLeg: 500 },
+        ],
+      },
+      { distanceMeters: 0, travelSeconds: 0, maneuvers: [] },
     ]);
     expect(route?.path[0]).toEqual({ lat: 38.5, lng: -120.2 });
     expect(sentBody()).toMatchObject({

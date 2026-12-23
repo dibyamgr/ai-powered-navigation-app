@@ -38,10 +38,29 @@ export const RouteRequestSchema = z.object({
   arriveBy: z.iso.datetime({ offset: true }).optional(),
 });
 
+export const ManeuverSchema = z.object({
+  direction: z.enum([
+    'left',
+    'right',
+    'slightLeft',
+    'slightRight',
+    'uTurn',
+    'roundabout',
+    'merge',
+    'straight',
+  ]),
+  /** Wording of the map provider, unchanged. */
+  text: z.string().min(1).max(300),
+  /** Where the manoeuvre happens, measured from the start of its leg. */
+  metersIntoLeg: z.number().int().nonnegative(),
+});
+
 export const RouteLegSchema = z.object({
   distanceMeters: z.number().int().nonnegative(),
   travelSeconds: z.number().int().nonnegative(),
   arriveAt: z.iso.datetime(),
+  /** In driving order. Absent when the provider gives no directions. */
+  maneuvers: z.array(ManeuverSchema).optional(),
 });
 
 const slackSeconds = z.number().int();
@@ -82,6 +101,7 @@ export type PlaceSearchResult = z.infer<typeof PlaceSearchResultSchema>;
 export type RouteOrigin = z.infer<typeof RouteOriginSchema>;
 export type RouteStop = z.infer<typeof RouteStopSchema>;
 export type RouteRequest = z.infer<typeof RouteRequestSchema>;
+export type Maneuver = z.infer<typeof ManeuverSchema>;
 export type RouteLeg = z.infer<typeof RouteLegSchema>;
 export type DeadlineCheck = z.infer<typeof DeadlineCheckSchema>;
 export type RoutePlan = z.infer<typeof RoutePlanSchema>;

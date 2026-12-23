@@ -65,11 +65,13 @@ Single source of progress. A box is ticked only when the work is merged and its 
 
 ## M8 Visual polish
 
-- [ ] Redesigned interface: design system, journey states, destination cards
-- [ ] Turn instructions from provider data
+- [x] Redesigned interface: plan, preview and navigate stages with one visual system
+- [x] Turn instructions from provider data (FR-NAV-05)
+- [x] Route preview with play, pause and seek (FR-NAV-06)
 - [ ] 3D route view with reduced-motion and 2D fallback (NFR-A11Y-02)
 
 ## M9 Deployment and documentation
 
 - [ ] Managed PostgreSQL, web and API deployments, smoke tests
-- [ ] README, architecture and AI design note, security and privacy note, OpenAPI, evaluation results, contributions
+- [x] README, architecture and AI design note, security and privacy note, API reference, evaluation results
+- [ ] Contributions: the author's own implementation and verification

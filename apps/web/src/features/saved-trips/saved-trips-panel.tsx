@@ -5,7 +5,7 @@ import type { TripSummary } from '@app/contracts';
 import { Button } from '../../components/button';
 import { ErrorNotice } from '../../components/error-notice';
 import { formatDate } from '../../lib/format';
-import { useDeleteTrips, useSavedTrips } from './use-saved-trips';
+import { useDeleteAllData, useDeleteTrips, useSavedTrips } from './use-saved-trips';
 
 interface SavedTripsPanelProps {
   hasSession: boolean;
@@ -16,6 +16,10 @@ interface SavedTripsPanelProps {
 export function SavedTripsPanel({ hasSession, isOpening, onOpen }: SavedTripsPanelProps) {
   const { data, error } = useSavedTrips(hasSession);
   const remove = useDeleteTrips();
+  // Loading the page again clears the trip on screen and starts a new session.
+  const removeAll = useDeleteAllData(() => {
+    window.location.reload();
+  });
   const trips = data?.trips ?? [];
 
   return (
@@ -71,6 +75,24 @@ export function SavedTripsPanel({ hasSession, isOpening, onOpen }: SavedTripsPan
           }}
         />
       )}
+      <section aria-labelledby="your-data" className="border-line space-y-3 border-t pt-5">
+        <h2 id="your-data" className="font-bold">
+          Your data
+        </h2>
+        <p className="text-ink-soft text-sm">
+          Saved trips belong to this browser. If you clear its cookies, you can no longer open them.
+          Trips are deleted after 90 days.
+        </p>
+        {removeAll.error && <ErrorNotice error={removeAll.error} />}
+        <ConfirmButton
+          label="Delete all my data"
+          confirmLabel="Delete everything"
+          disabled={!hasSession || removeAll.isPending}
+          onConfirm={() => {
+            removeAll.mutate();
+          }}
+        />
+      </section>
     </section>
   );
 }

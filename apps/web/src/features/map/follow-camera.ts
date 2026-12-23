@@ -3,8 +3,6 @@ import type { LatLng } from '@app/contracts';
 import { between, move, turnBetween } from '../../lib/geo';
 import type { VehicleSource } from './vehicle';
 
-const DRIVING_ZOOM = 17;
-const DRIVING_TILT = 45;
 const ENTRY_MS = 1_200;
 /** Distance from the middle of the map down to the vehicle, leaving more room for what is ahead. */
 const LOWERED_SHARE = 0.18;
@@ -23,9 +21,10 @@ export function followVehicle(
   vehicle: VehicleSource,
   { getCoveredLeft, isMotionReduced }: FollowOptions,
 ): () => void {
+  const { zoom, tilt } = vehicle.camera;
   const start = {
     center: map.getCenter()?.toJSON() ?? vehicle.pose.location,
-    zoom: map.getZoom() ?? DRIVING_ZOOM,
+    zoom: map.getZoom() ?? zoom,
     heading: map.getHeading() ?? 0,
     tilt: map.getTilt() ?? 0,
   };
@@ -33,9 +32,9 @@ export function followVehicle(
   let isEntering = !isMotionReduced;
   let frame: number | undefined;
 
-  const centerFor = (location: LatLng, heading: number, zoom: number) => {
+  const centerFor = (location: LatLng, heading: number, atZoom: number) => {
     const metersPerPixel =
-      (EQUATOR_METERS_PER_PIXEL * Math.cos((location.lat * Math.PI) / 180)) / 2 ** zoom;
+      (EQUATOR_METERS_PER_PIXEL * Math.cos((location.lat * Math.PI) / 180)) / 2 ** atZoom;
     const ahead = (heading * Math.PI) / 180;
     const left = move(location, ahead - Math.PI / 2, (getCoveredLeft() / 2) * metersPerPixel);
     return move(left, ahead, map.getDiv().clientHeight * LOWERED_SHARE * metersPerPixel);
@@ -53,10 +52,10 @@ export function followVehicle(
     const eased = share < 0.5 ? 4 * share ** 3 : 1 - (2 - 2 * share) ** 3 / 2;
     const { location, heading } = vehicle.pose;
     map.moveCamera({
-      center: between(start.center, centerFor(location, heading, DRIVING_ZOOM), eased),
-      zoom: start.zoom + (DRIVING_ZOOM - start.zoom) * eased,
+      center: between(start.center, centerFor(location, heading, zoom), eased),
+      zoom: start.zoom + (zoom - start.zoom) * eased,
       heading: start.heading + turnBetween(start.heading, heading) * eased,
-      tilt: start.tilt + (DRIVING_TILT - start.tilt) * eased,
+      tilt: start.tilt + (tilt - start.tilt) * eased,
     });
     isEntering = share < 1;
     frame = isEntering ? requestAnimationFrame(enter) : undefined;
@@ -65,7 +64,7 @@ export function followVehicle(
   if (isEntering) {
     frame = requestAnimationFrame(enter);
   } else {
-    map.moveCamera({ zoom: DRIVING_ZOOM, tilt: 0 });
+    map.moveCamera({ zoom, tilt: 0 });
     follow();
   }
   const unsubscribe = vehicle.subscribe(() => {

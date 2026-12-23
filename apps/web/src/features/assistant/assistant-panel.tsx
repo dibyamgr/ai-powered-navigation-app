@@ -1,4 +1,4 @@
-import { ArrowUp } from 'lucide-react';
+import { Send, Sparkles } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useId } from 'react';
 
@@ -10,10 +10,11 @@ import { formatDistance, formatDuration, formatTime } from '../../lib/format';
 import { GoogleAttribution } from '../places/place-search';
 import { DeadlineOptions, DeadlineStatus } from '../trip/deadline-notice';
 import type { TripRevision } from '../trip/deadline-notice';
-import { stopColor } from '../trip/stop-colors';
+import { StopNumber } from '../trip/stop-number';
 import type { useAssistant } from './use-assistant';
 
 const MAX_LENGTH = 500;
+const EXAMPLES = ['Coffee, then a pharmacy', 'Groceries, then home by 6 pm'];
 
 interface AssistantPanelProps {
   assistant: ReturnType<typeof useAssistant>;
@@ -37,16 +38,22 @@ export function AssistantPanel({
 
   return (
     <section aria-label="Trip assistant" className="space-y-4">
+      <h2 className="flex items-center gap-2.5 text-xl font-bold tracking-tight">
+        <span className="bg-ai-soft text-ai grid size-9 place-items-center rounded-full">
+          <Sparkles aria-hidden size={18} />
+        </span>
+        Plan your trip with AI
+      </h2>
       <form
         onSubmit={(event) => {
           event.preventDefault();
           send(text);
         }}
       >
-        <label htmlFor={inputId} className="mb-1.5 block font-bold">
+        <label htmlFor={inputId} className="mb-1.5 block text-sm font-semibold">
           {hasStops ? 'What should change?' : 'Describe your trip'}
         </label>
-        <div className="border-line focus-within:border-route hover:border-ink-soft flex items-end gap-2 rounded-xl border bg-white p-2 transition-colors">
+        <div className="border-ai/35 focus-within:border-ai hover:border-ai flex items-end gap-2 rounded-2xl border-[1.5px] bg-white p-2 transition-colors">
           <textarea
             id={inputId}
             aria-describedby={`${inputId}-hint`}
@@ -67,23 +74,38 @@ export function AssistantPanel({
           <Button
             type="submit"
             aria-label="Send"
-            className="w-11 px-0!"
+            className="size-11 rounded-full! px-0!"
             disabled={isPending || text.trim() === ''}
           >
-            <ArrowUp aria-hidden size={20} />
+            <Send aria-hidden size={18} />
           </Button>
         </div>
         <p id={`${inputId}-hint`} className="text-ink-soft mt-1.5 text-sm">
-          {hasStops
-            ? 'For example: add a pharmacy after the first stop.'
-            : 'For example: get gas, then go to the Avalon Mall by 4:30.'}{' '}
+          {!hasStops && 'For example: get gas, then go to the Avalon Mall by 4:30. '}
           Your message and place names are processed by an AI service.
         </p>
+        {!hasStops && !reply && text === '' && (
+          <ul aria-label="Examples" className="mt-3 flex flex-wrap gap-2">
+            {EXAMPLES.map((example) => (
+              <li key={example}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setText(example);
+                  }}
+                  className="bg-ai-soft text-ai hover:bg-ai/20 min-h-9 rounded-full px-3.5 text-sm font-semibold transition-colors"
+                >
+                  {example}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </form>
 
       <div role="status">
         {isPending && (
-          <p className="text-route-deep animate-pulse text-sm font-semibold motion-reduce:animate-none">
+          <p className="text-ai animate-pulse text-sm font-semibold motion-reduce:animate-none">
             Finding places and planning your route…
           </p>
         )}
@@ -125,7 +147,7 @@ function Reply({ reply, hasStart, onSend, onDismiss, onAccept, onRevise, onAddPl
   switch (reply.type) {
     case 'question':
       return (
-        <div className="bg-mist space-y-3 rounded-xl p-4">
+        <div className="bg-ai-soft space-y-3 rounded-2xl p-4">
           <p role="alert" className="font-bold">
             {reply.text}
           </p>
@@ -160,7 +182,7 @@ function Reply({ reply, hasStart, onSend, onDismiss, onAccept, onRevise, onAddPl
       );
     case 'unavailable':
       return (
-        <div className="bg-mist space-y-3 rounded-xl p-4">
+        <div className="bg-ai-soft space-y-3 rounded-2xl p-4">
           <p role="alert" className="border-alert border-l-4 pl-3 text-sm">
             {reply.text}
           </p>
@@ -190,7 +212,7 @@ function PlaceOptions({ places, actionLabel, onSelect }: PlaceOptionsProps) {
               onClick={() => {
                 onSelect(place);
               }}
-              className="border-line hover:border-route min-h-11 w-full rounded-lg border bg-white px-3 py-2 text-left transition-colors"
+              className="border-line hover:border-route min-h-11 w-full rounded-xl border bg-white px-3 py-2 text-left transition-colors"
             >
               <span className="block leading-snug font-bold">{place.name}</span>
               <span className="text-ink-soft block text-sm">{place.address}</span>
@@ -222,7 +244,7 @@ function Proposal({
 }: ProposalProps) {
   const arriveAt = route.legs.at(-1)?.arriveAt;
   return (
-    <div role="group" aria-label="Suggested trip" className="bg-mist space-y-3 rounded-xl p-4">
+    <div role="group" aria-label="Suggested trip" className="bg-ai-soft space-y-3 rounded-2xl p-4">
       <div role="status">
         <p className="font-bold">Suggested trip</p>
         <p className="text-sm tabular-nums">
@@ -234,13 +256,7 @@ function Proposal({
       <ol className="space-y-2">
         {route.stops.map(({ place }, index) => (
           <li key={`${index}-${place.placeId}`} className="flex gap-3">
-            <span
-              aria-hidden
-              className="grid size-6 shrink-0 place-items-center rounded-full pt-0.5 text-sm font-extrabold text-white"
-              style={{ backgroundColor: stopColor(index) }}
-            >
-              {index + 1}
-            </span>
+            <StopNumber index={index} />
             <span className="min-w-0">
               <span className="block leading-snug font-bold">{place.name}</span>
               <span className="text-ink-soft block truncate text-sm">{place.address}</span>

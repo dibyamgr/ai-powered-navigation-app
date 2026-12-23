@@ -47,11 +47,10 @@ export function GoogleMapSurface({
   const stopFollowing = useCallback(() => {
     setIsFollowing(false);
   }, []);
-  const isDriving = vehicle !== undefined;
-  // Each drive begins by following, even if the last one ended with the map moved away.
-  const [wasDriving, setWasDriving] = useState(isDriving);
-  if (isDriving !== wasDriving) {
-    setWasDriving(isDriving);
+  // Each drive or preview begins by following, even if the map was moved away in the last one.
+  const [followed, setFollowed] = useState(vehicle);
+  if (vehicle !== followed) {
+    setFollowed(vehicle);
     setIsFollowing(true);
   }
 
@@ -66,7 +65,7 @@ export function GoogleMapSurface({
       >
         <FollowStart start={start} isRouteShown={route !== undefined} />
         {route && <RouteLayer path={route.path} vehicle={vehicle} />}
-        {route && !isDriving && <FitToPath path={route.path} />}
+        {route && !vehicle && <FitToPath path={route.path} />}
         {start && (
           <AdvancedMarker position={start} title="Start" anchorLeft="-50%" anchorTop="-50%">
             <StartPin />
@@ -79,14 +78,14 @@ export function GoogleMapSurface({
           </AdvancedMarker>
         ))}
       </MapCanvas>
-      {isDriving && !isFollowing && (
+      {vehicle && !isFollowing && (
         <Button
-          className="shadow-panel absolute top-4 right-4"
+          className="shadow-panel absolute bottom-8 left-1/2 -translate-x-1/2 md:left-[calc(50%+14rem)]"
           onClick={() => {
             setIsFollowing(true);
           }}
         >
-          Follow my position
+          Follow again
         </Button>
       )}
     </APIProvider>
@@ -169,7 +168,7 @@ function VehicleLayer({ vehicle, isFollowing }: { vehicle: VehicleSource; isFoll
     <AdvancedMarker
       ref={marker}
       position={initialLocation}
-      title="Your position"
+      title={vehicle.label}
       anchorLeft="-50%"
       anchorTop="-50%"
       zIndex={10}

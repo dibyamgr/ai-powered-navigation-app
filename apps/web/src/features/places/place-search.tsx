@@ -1,6 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
-import { Coffee, Fuel, Pill, Search, ShoppingBasket } from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { useId, useState } from 'react';
 
 import { PlaceSearchResultSchema } from '@app/contracts';
@@ -9,17 +8,13 @@ import type { Availability, LatLng, Place, PlaceSearchRequest, StopCategory } fr
 import { Button } from '../../components/button';
 import { ErrorNotice } from '../../components/error-notice';
 import { apiRequest } from '../../lib/api-client';
+import { CATEGORY_ICONS } from '../trip/category-icons';
 
-const CATEGORIES: {
-  category: StopCategory;
-  label: string;
-  query: string;
-  icon: LucideIcon;
-}[] = [
-  { category: 'fuel', label: 'Fuel', query: 'fuel', icon: Fuel },
-  { category: 'pharmacy', label: 'Pharmacy', query: 'pharmacy', icon: Pill },
-  { category: 'coffee', label: 'Coffee', query: 'coffee', icon: Coffee },
-  { category: 'grocery', label: 'Groceries', query: 'grocery', icon: ShoppingBasket },
+const CATEGORIES: { category: StopCategory; label: string; query: string }[] = [
+  { category: 'fuel', label: 'Fuel', query: 'fuel' },
+  { category: 'pharmacy', label: 'Pharmacy', query: 'pharmacy' },
+  { category: 'coffee', label: 'Coffee', query: 'coffee' },
+  { category: 'grocery', label: 'Groceries', query: 'grocery' },
 ];
 
 const OPEN_LABELS: Record<Availability, string> = {
@@ -98,20 +93,23 @@ export function PlaceSearch({
 
       {showCategories && (
         <div role="group" aria-label="Search by category" className="grid grid-cols-4 gap-2">
-          {CATEGORIES.map(({ category, label: name, query: text, icon: Icon }) => (
-            <Button
-              key={category}
-              variant="secondary"
-              className="flex-col gap-1! px-1! py-2"
-              disabled={search.isPending}
-              onClick={() => {
-                search.mutate({ query: text, near: getNear(), category });
-              }}
-            >
-              <Icon aria-hidden size={20} />
-              {name}
-            </Button>
-          ))}
+          {CATEGORIES.map(({ category, label: name, query: text }) => {
+            const Icon = CATEGORY_ICONS[category];
+            return (
+              <Button
+                key={category}
+                variant="secondary"
+                className="flex-col gap-1! px-1! py-2"
+                disabled={search.isPending}
+                onClick={() => {
+                  search.mutate({ query: text, near: getNear(), category });
+                }}
+              >
+                {Icon && <Icon aria-hidden size={20} />}
+                {name}
+              </Button>
+            );
+          })}
         </div>
       )}
 

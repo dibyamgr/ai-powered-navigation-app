@@ -31,6 +31,8 @@ interface Glide {
  * positions and never ahead of the latest one. It follows the bends of the road while on route.
  */
 export class VehicleMotion implements VehicleSource {
+  readonly label = 'Your position';
+  readonly camera = { zoom: 17, tilt: 45 };
   pose: VehiclePose = { location: { lat: 0, lng: 0 }, heading: 0, onPath: undefined };
   private readonly listeners = new Set<(pose: VehiclePose) => void>();
   private track: Track | undefined;

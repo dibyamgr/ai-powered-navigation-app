@@ -1,0 +1,186 @@
+# API
+
+JSON over HTTPS, under the same address as the web app. The schemas in [`packages/contracts`](../packages/contracts/src) validate requests on the server and replies in the browser. The examples come from a local run with sample places; long replies are shortened with `…`.
+
+## Authentication
+
+There is no sign-in. `POST /api/session` creates an anonymous visitor and sets the `nav_session` cookie, which scripts cannot read. Every other endpoint needs it. The session ends 30 days after the last request. A browser must send an `Origin` that is listed in `WEB_ORIGIN` for any request that changes data.
+
+Anyone holding the cookie is treated as that visitor; there is no way to recover a lost one.
+
+| Endpoint                            | Success    | Limit per minute and IP address       |
+| ----------------------------------- | ---------- | ------------------------------------- |
+| `POST /api/session`                 | 201 or 200 | 120, shared by all endpoints          |
+| `DELETE /api/session`               | 204        |                                       |
+| `POST /api/places/search`           | 200        | 40, shared with routes                |
+| `POST /api/routes`                  | 200        | 40, shared with places                |
+| `POST /api/planner`                 | 200        | 10                                    |
+| `GET /api/trips`                    | 200        |                                       |
+| `POST /api/trips`                   | 201 or 200 |                                       |
+| `DELETE /api/trips`                 | 204        |                                       |
+| `GET /api/trips/:tripId`            | 200        |                                       |
+| `DELETE /api/trips/:tripId`         | 204        |                                       |
+| `GET /health/live`, `/health/ready` | 200        | None; not published by the web server |
+
+## Session
+
+`POST /api/session` returns 201 for a new visitor and 200 for a known one:
+
+```json
+{ "expiresAt": "2027-01-22T03:56:16.555Z" }
+```
+
+`DELETE /api/session` deletes the visitor with all trips and records.
+
+## Places
+
+`POST /api/places/search`. `near` is optional and ranks close matches first.
+
+```json
+{ "query": "coffee", "near": { "lat": 47.5615, "lng": -52.7126 } }
+```
+
+```json
+{
+  "places": [
+    {
+      "placeId": "fake:driftwood-coffee",
+      "name": "Driftwood Coffee",
+      "address": "Sample address, St. John’s",
+      "location": { "lat": 47.5667, "lng": -52.7068 },
+      "openNow": "yes",
+      "accessibleParking": "unknown",
+      "source": "fake"
+    }
+  ]
+}
+```
+
+`openNow` and `accessibleParking` are `yes`, `no` or `unknown`. `source` is `google` or `fake`.
+
+## Routes
+
+`POST /api/routes`. Stops are in travel order and the last one is the destination. `origin.source` is `device` or `manual` with a `location`, or `place` with a `placeId`. `arriveBy` is optional.
+
+```json
+{
+  "origin": { "source": "manual", "location": { "lat": 47.5615, "lng": -52.7126 } },
+  "stops": [
+    { "placeId": "fake:harbour-fuel", "category": "fuel", "durationMinutes": 5 },
+    { "placeId": "fake:spruce-library", "category": "other", "durationMinutes": 0 }
+  ],
+  "arriveBy": "2026-12-23T03:30:00Z"
+}
+```
+
+This deadline had already passed, so the reply says how late the trip is and what would help:
+
+```jsonc
+{
+  "source": "fake",
+  "origin": { "location": { "lat": 47.5615, "lng": -52.7126 } },
+  "stops": […],
+  "path": [{ "lat": 47.5615, "lng": -52.7126 }, …],
+  "departAt": "2026-12-23T03:56:24.119Z",
+  "legs": [
+    { "distanceMeters": 1059, "travelSeconds": 95, "arriveAt": "2026-12-23T03:57:59.119Z" },
+    { "distanceMeters": 2589, "travelSeconds": 233, "arriveAt": "2026-12-23T04:06:52.119Z" }
+  ],
+  "distanceMeters": 3648,
+  "travelSeconds": 328,
+  "totalSeconds": 628,
+  "deadline": {
+    "at": "2026-12-23T03:30:00Z",
+    "slackSeconds": -2212,
+    "alternatives": [
+      { "removeStops": [0], "arriveAt": "2026-12-23T04:01:48.119Z", "slackSeconds": -1908 }
+    ]
+  }
+}
+```
+
+With Google Maps, each leg also has `maneuvers`: a direction, Google's instruction and its distance from the start of the leg.
+
+## Planner
+
+`POST /api/planner`. `stops` holds the trip on screen, so that a message can change it. `origin`, `near`, `arriveBy`, `conversationId` and `chosenPlaceId` are optional.
+
+```json
+{
+  "message": "Take me to the clinic and get gas",
+  "timeZone": "America/St_Johns",
+  "origin": { "source": "manual", "location": { "lat": 47.5615, "lng": -52.7126 } },
+  "stops": []
+}
+```
+
+The reply is one of three types. Two clinics match, so this one is a question:
+
+```jsonc
+{
+  "type": "question",
+  "about": "place",
+  "text": "Which place did you mean by “clinic”?",
+  "options": [
+    { "placeId": "fake:south-clinic", "name": "South Clinic", … },
+    { "placeId": "fake:north-clinic", "name": "North Clinic", … }
+  ],
+  "conversationId": "be20fcdc-9a74-468c-ab54-966a68c89c4d"
+}
+```
+
+Sending the answer with that `conversationId` and `chosenPlaceId` returns a proposal. Nothing is saved.
+
+```jsonc
+{
+  "type": "proposal",
+  "route": { … },          // same shape as a route reply
+  "unsupported": [],       // wishes the plan does not take into account
+  "simulated": false,      // true for the offline planner
+  "conversationId": "be20fcdc-9a74-468c-ab54-966a68c89c4d"
+}
+```
+
+If the model or map service fails, or 10 seconds pass, the status is still 200 and `type` is `unavailable`, with a `text` to show and the `places` found so far.
+
+## Trips
+
+`POST /api/trips` needs an `Idempotency-Key` header holding a UUID. The body is a route request without `arriveBy`, plus a `title`.
+
+```json
+{
+  "id": "88b240b7-65e9-4c88-9acc-1df50ed94690",
+  "title": "Library run",
+  "stopCount": 2,
+  "createdAt": "2026-12-23T03:56:24.147Z"
+}
+```
+
+Repeating the request with the same key returns the same trip with status 200. The same key with a different body returns 409.
+
+`GET /api/trips` returns `{ "trips": […] }` with these summaries. `GET /api/trips/:tripId` adds the `source` and the `route` request, which is sent to `/api/routes` to get current times.
+
+## Errors
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_FAILED",
+    "message": "Some of the submitted information is not valid.",
+    "requestId": "409cf879-c109-4e49-9e4d-638b08e2c487",
+    "details": [{ "path": "stops", "message": "Too small: expected array to have >=1 items" }]
+  }
+}
+```
+
+| Status | Code                                 | Meaning                                                  |
+| ------ | ------------------------------------ | -------------------------------------------------------- |
+| 400    | `VALIDATION_FAILED`                  | The request does not match the schema                    |
+| 401    | `UNAUTHENTICATED`                    | No valid session                                         |
+| 403    | `FORBIDDEN`                          | The request came from an unlisted origin                 |
+| 404    | `NOT_FOUND`                          | Unknown address, or a trip that is not the caller's      |
+| 409    | `CONFLICT`                           | An idempotency key was reused for a different request    |
+| 422    | `PLACE_NOT_FOUND`, `ROUTE_NOT_FOUND` | A place no longer exists, or no road connects the places |
+| 429    | `RATE_LIMITED`                       | Too many requests                                        |
+| 500    | `INTERNAL`                           | Unexpected error; `requestId` finds it in the logs       |
+| 503    | `PROVIDER_UNAVAILABLE`               | The map service did not answer                           |
