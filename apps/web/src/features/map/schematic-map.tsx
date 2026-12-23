@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent } from 'react';
 
 import type { LatLng } from '@app/contracts';
 
+import { StartPin, StopPin } from './map-pins';
 import type { MapSurfaceProps } from './map-surface';
 
 const VIEW_SIZE = 1000;
@@ -84,6 +85,11 @@ export function SchematicMap({
     if (route) setScale(fit(route.path)?.scale ?? DEFAULT_UNITS_PER_DEGREE);
   }
 
+  useEffect(() => {
+    const view = route && fit(route.path);
+    if (view) onCenterChange(view.center);
+  }, [route, onCenterChange]);
+
   const grid = GRID_UNITS / scale;
   const marker = start && project(start, center, scale);
   const routePoints = route?.path.map((point) => {
@@ -125,7 +131,7 @@ export function SchematicMap({
       aria-label="Coordinate map. Use the arrow keys to move."
       tabIndex={0}
       onKeyDown={handleKeyDown}
-      className="bg-shoal h-full w-full"
+      className="bg-mist h-full w-full"
     >
       <svg
         viewBox={`${-VIEW_SIZE / 2} ${-VIEW_SIZE / 2} ${VIEW_SIZE} ${VIEW_SIZE}`}
@@ -164,39 +170,29 @@ export function SchematicMap({
           <polyline
             points={routePoints.join(' ')}
             fill="none"
-            className="stroke-ink"
-            strokeWidth="7"
+            className="stroke-route"
+            strokeWidth="6"
             strokeLinejoin="round"
             strokeDasharray="14 9"
             data-testid="route-line"
           />
         )}
+        {marker && (
+          <g transform={`translate(${marker.x - 14} ${marker.y - 14})`} data-testid="start-marker">
+            <StartPin />
+          </g>
+        )}
         {stops.map((stop, index) => {
           const { x, y } = project(stop.location, center, scale);
           return (
-            <g key={stop.id} transform={`translate(${x} ${y})`} data-testid="stop-marker">
+            <g key={stop.id} transform={`translate(${x - 18} ${y - 43})`} data-testid="stop-marker">
               <title>{stop.name}</title>
-              <circle r="19" className="fill-signal stroke-paper" strokeWidth="4" />
-              <text
-                className="fill-paper"
-                textAnchor="middle"
-                dy="7"
-                fontSize="20"
-                fontWeight="700"
-              >
-                {index + 1}
-              </text>
+              <StopPin index={index} />
             </g>
           );
         })}
-        {marker && (
-          <g transform={`translate(${marker.x} ${marker.y})`} data-testid="start-marker">
-            <circle r="16" className="fill-paper stroke-ink" strokeWidth="5" />
-            <circle r="6" className="fill-signal" />
-          </g>
-        )}
       </svg>
-      <p className="bg-paper/90 absolute right-3 bottom-3 max-w-64 rounded px-3 py-2 text-xs">
+      <p className="bg-surface absolute right-3 bottom-3 max-w-64 rounded-lg px-3 py-2 text-xs">
         {isContentHidden
           ? 'Google Maps could not load, so your route is shown as a list only.'
           : 'Coordinate grid only: lines between stops are not roads. Streets appear when Google Maps is connected.'}

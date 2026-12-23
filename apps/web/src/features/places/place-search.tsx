@@ -1,5 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
-import { Search } from 'lucide-react';
+import { Coffee, Fuel, Pill, Search, ShoppingBasket } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { useId, useState } from 'react';
 
 import { PlaceSearchResultSchema } from '@app/contracts';
@@ -9,17 +10,27 @@ import { Button } from '../../components/button';
 import { ErrorNotice } from '../../components/error-notice';
 import { apiRequest } from '../../lib/api-client';
 
-const CATEGORIES: { category: StopCategory; label: string; query: string }[] = [
-  { category: 'fuel', label: 'Fuel', query: 'fuel' },
-  { category: 'pharmacy', label: 'Pharmacy', query: 'pharmacy' },
-  { category: 'coffee', label: 'Coffee', query: 'coffee' },
-  { category: 'grocery', label: 'Groceries', query: 'grocery' },
+const CATEGORIES: {
+  category: StopCategory;
+  label: string;
+  query: string;
+  icon: LucideIcon;
+}[] = [
+  { category: 'fuel', label: 'Fuel', query: 'fuel', icon: Fuel },
+  { category: 'pharmacy', label: 'Pharmacy', query: 'pharmacy', icon: Pill },
+  { category: 'coffee', label: 'Coffee', query: 'coffee', icon: Coffee },
+  { category: 'grocery', label: 'Groceries', query: 'grocery', icon: ShoppingBasket },
 ];
 
 const OPEN_LABELS: Record<Availability, string> = {
   yes: 'Open now',
   no: 'Closed now',
   unknown: 'Opening hours unknown',
+};
+const OPEN_STYLES: Record<Availability, string> = {
+  yes: 'text-open font-semibold',
+  no: 'text-alert font-semibold',
+  unknown: '',
 };
 const PARKING_LABELS: Record<Availability, string> = {
   yes: 'Accessible parking',
@@ -62,7 +73,7 @@ export function PlaceSearch({
           if (query.trim().length >= 2) search.mutate({ query, near, category: 'other' });
         }}
       >
-        <label htmlFor={inputId} className="mb-1 block text-sm font-semibold">
+        <label htmlFor={inputId} className="mb-1.5 block text-sm font-semibold">
           {label}
         </label>
         <div className="flex gap-2">
@@ -75,7 +86,7 @@ export function PlaceSearch({
             onChange={(event) => {
               setQuery(event.target.value);
             }}
-            className="border-ink/40 min-h-11 min-w-0 flex-1 rounded-md border bg-white px-3"
+            className="border-line hover:border-ink-soft min-h-11 min-w-0 flex-1 rounded-lg border bg-white px-3"
           />
           <Button type="submit" variant="secondary" aria-label="Search" disabled={search.isPending}>
             <Search aria-hidden size={18} />
@@ -84,16 +95,18 @@ export function PlaceSearch({
       </form>
 
       {showCategories && (
-        <div role="group" aria-label="Search by category" className="flex flex-wrap gap-2">
-          {CATEGORIES.map(({ category, label: name, query: text }) => (
+        <div role="group" aria-label="Search by category" className="grid grid-cols-4 gap-2">
+          {CATEGORIES.map(({ category, label: name, query: text, icon: Icon }) => (
             <Button
               key={category}
               variant="secondary"
+              className="flex-col gap-1! px-1! py-2"
               disabled={search.isPending}
               onClick={() => {
                 search.mutate({ query: text, near, category });
               }}
             >
+              <Icon aria-hidden size={20} />
               {name}
             </Button>
           ))}
@@ -107,14 +120,15 @@ export function PlaceSearch({
       {search.error && <ErrorNotice error={search.error} />}
 
       {places && places.length > 0 && (
-        <ul className="border-line divide-line divide-y border-y">
+        <ul className="divide-line divide-y">
           {places.map((place) => (
             <li key={place.placeId} className="flex items-center gap-3 py-3">
               <div className="min-w-0 flex-1 text-sm">
-                <p className="font-semibold">{place.name}</p>
+                <p className="text-base leading-snug font-bold">{place.name}</p>
                 <p className="text-ink-soft">{place.address}</p>
                 <p className="text-ink-soft">
-                  {OPEN_LABELS[place.openNow]}. {PARKING_LABELS[place.accessibleParking]}.
+                  <span className={OPEN_STYLES[place.openNow]}>{OPEN_LABELS[place.openNow]}</span>.{' '}
+                  {PARKING_LABELS[place.accessibleParking]}.
                 </p>
               </div>
               <Button

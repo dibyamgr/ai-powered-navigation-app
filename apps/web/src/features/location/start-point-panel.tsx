@@ -2,7 +2,7 @@ import { Crosshair, LocateFixed } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { Button } from '../../components/button';
-import type { LocationFailure, StartPoint, StartPointState } from './start-point';
+import type { LocationFailure, StartPointState } from './start-point';
 
 const FAILURE_MESSAGES: Record<LocationFailure, string> = {
   denied:
@@ -11,7 +11,8 @@ const FAILURE_MESSAGES: Record<LocationFailure, string> = {
   timeout: 'Finding your location took too long. Try again or choose your start on the map.',
 };
 
-interface StartPointPanelProps extends StartPointState {
+interface StartPointPanelProps {
+  request: StartPointState['request'];
   isPicking: boolean;
   onUseDevice: () => void;
   onStartPicking: () => void;
@@ -22,7 +23,6 @@ interface StartPointPanelProps extends StartPointState {
 }
 
 export function StartPointPanel({
-  point,
   request,
   isPicking,
   onUseDevice,
@@ -35,15 +35,10 @@ export function StartPointPanel({
   const failure = request.status === 'failed' ? request.reason : undefined;
 
   return (
-    <section aria-labelledby="start-heading" className="space-y-4">
-      <h2 id="start-heading" className="text-lg font-semibold">
-        Where are you starting?
-      </h2>
-
-      <div role="status" className="space-y-2 text-sm">
+    <section aria-label="Start point" className="space-y-3">
+      <div role="status" className="space-y-2 text-sm empty:hidden">
         {isPending && <p>Finding your location…</p>}
-        {failure && <p className="border-signal border-l-4 pl-3">{FAILURE_MESSAGES[failure]}</p>}
-        {point && !isPicking && <StartSummary point={point} />}
+        {failure && <p className="border-alert border-l-4 pl-3">{FAILURE_MESSAGES[failure]}</p>}
         {isPicking && <p>Move the map until the crosshair is on your start point.</p>}
       </div>
 
@@ -69,7 +64,7 @@ export function StartPointPanel({
             </Button>
           </div>
           {search}
-          {!point && !failure && (
+          {!failure && (
             <p className="text-ink-soft text-sm">
               Your location is used to plan routes from where you are. Your browser will ask for
               permission first.
@@ -78,28 +73,5 @@ export function StartPointPanel({
         </>
       )}
     </section>
-  );
-}
-
-function StartSummary({ point }: { point: StartPoint }) {
-  if (point.source === 'place') {
-    return (
-      <div className="bg-shoal rounded-md p-3">
-        <p className="font-semibold">{point.place.name}</p>
-        <p>{point.place.address}</p>
-      </div>
-    );
-  }
-  const { lat, lng } = point.location;
-  return (
-    <div className="bg-shoal rounded-md p-3">
-      <p className="font-semibold">
-        {point.source === 'device' ? 'Your current location' : 'Point chosen on the map'}
-      </p>
-      <p className="tabular-nums">
-        {lat.toFixed(4)}, {lng.toFixed(4)}
-      </p>
-      {point.source === 'device' && <p>Accurate to about {Math.round(point.accuracyMeters)} m</p>}
-    </div>
   );
 }
