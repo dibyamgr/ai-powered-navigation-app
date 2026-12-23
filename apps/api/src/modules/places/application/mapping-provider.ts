@@ -1,10 +1,11 @@
-import type { DataSource, LatLng, Place } from '@app/contracts';
+import type { DataSource, LatLng, Maneuver, Place } from '@app/contracts';
 
 import { AppError } from '../../../platform/http/errors';
 
 export interface ComputedLeg {
   distanceMeters: number;
   travelSeconds: number;
+  maneuvers?: Maneuver[];
 }
 
 export interface ComputedRoute {
