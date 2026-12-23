@@ -128,6 +128,24 @@ stateDiagram-v2
 
 Every state before `clarifying` and `confirming` can also move to `failed`. Each turn records its states, tool names, tokens, model and latency in `evaluation_events`, without messages or places. The reasons for this design are in [ADR-0006](adr/0006-server-enforced-planner.md).
 
+## Arrival deadlines
+
+The planner model only reads a deadline out of the message, as a clock time or a number of minutes. The server turns it into a moment in the user's time zone, compares it with the calculated arrival and reports the time left.
+
+```mermaid
+flowchart LR
+  R["Route with arrival time"] --> C{"Before the deadline?"}
+  C -->|yes| OK["On time, minutes to spare"]
+  C -->|no| A["Calculate routes without some stops"]
+  A --> S["Minutes late, up to 2 alternatives"]
+  S --> U["User leaves out stops, moves the deadline or keeps the trip"]
+```
+
+- Alternatives leave out each of the three longest visits in turn, then every stop before the destination. This adds at most four route requests, and only for a late trip.
+- An alternative that is on time ranks first, then the one that keeps more stops. Nothing changes until the user chooses.
+- While driving, the browser compares the estimated arrival with the deadline, so route refreshes stay at one request.
+- Deadlines are not stored with saved trips, because they belong to one journey.
+
 ## Live navigation
 
 The browser follows the position and decides when a new route is needed. The API only receives the current position as the start of a normal route request, and stores none of them.
