@@ -3,3 +3,5 @@ coverage
 playwright-report
 package-lock.json
 drizzle/meta
+test-results
+docs/evaluation.md
