@@ -89,6 +89,7 @@ describe('routes', () => {
       origin: { location: { latLng: { latitude: 1 } } },
       intermediates: [{ location: { latLng: { latitude: 2 } } }],
       destination: { location: { latLng: { latitude: 3 } } },
+      polylineQuality: 'HIGH_QUALITY',
     });
   });
 
