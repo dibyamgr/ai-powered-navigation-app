@@ -5,6 +5,8 @@ import type { Logger } from 'pino';
 
 import type { PlannerService } from './ai/orchestrator/planner-service';
 import { createPlannerRouter } from './ai/presentation/planner-router';
+import { createSpeechRouter } from './ai/presentation/speech-router';
+import type { TranscriptionProvider } from './ai/providers/transcription-provider';
 import { createHealthRouter } from './modules/health/health-router';
 import type { MappingProvider } from './modules/places/application/mapping-provider';
 import { createPlaceRouter } from './modules/places/presentation/place-router';
@@ -27,6 +29,7 @@ export interface AppDependencies {
   routes: RouteService;
   trips: TripService;
   planner: PlannerService;
+  speech: TranscriptionProvider;
   checkDatabase: () => Promise<unknown>;
   webOrigins: string[];
   secureCookies: boolean;
@@ -36,6 +39,7 @@ export interface AppDependencies {
   mapRequestsPerMinute?: number;
   /** Tightest limit, because one planner request makes several paid calls. */
   plannerRequestsPerMinute?: number;
+  speechRequestsPerMinute?: number;
 }
 
 export function createApp(deps: AppDependencies): Express {
@@ -59,6 +63,8 @@ export function createApp(deps: AppDependencies): Express {
   app.use('/api/routes', createRouteRouter(deps.routes, authorize));
   app.use('/api/planner', requestLimit(deps.plannerRequestsPerMinute ?? 10));
   app.use('/api/planner', createPlannerRouter(deps.planner, authorize));
+  app.use('/api/speech', requestLimit(deps.speechRequestsPerMinute ?? 10));
+  app.use('/api/speech', createSpeechRouter(deps.speech, authorize));
   app.use('/api/trips', createTripRouter(deps.trips, authorize));
 
   app.use(notFoundHandler);

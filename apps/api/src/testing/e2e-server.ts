@@ -14,5 +14,6 @@ api
     requestsPerMinute: 10_000,
     mapRequestsPerMinute: 10_000,
     plannerRequestsPerMinute: 10_000,
+    speechRequestsPerMinute: 10_000,
   })
   .listen(Number(E2E_API_PORT));

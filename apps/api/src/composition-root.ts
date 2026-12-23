@@ -5,6 +5,8 @@ import { ConversationStore } from './ai/orchestrator/conversation';
 import { PlannerService } from './ai/orchestrator/planner-service';
 import { FakeModelProvider } from './ai/providers/fake-model-provider';
 import { OpenAiModelProvider } from './ai/providers/openai-model-provider';
+import { OpenAiTranscriptionProvider } from './ai/providers/openai-transcription-provider';
+import { FakeTranscriptionProvider } from './ai/providers/transcription-provider';
 import { DrizzlePlannerLog } from './ai/telemetry/planner-log';
 import { createApp } from './app';
 import { FakeMappingProvider } from './modules/places/infrastructure/fake-mapping-provider';
@@ -46,6 +48,9 @@ export function compose(config: Config, logger: Logger) {
     maps,
     routes,
     planner,
+    speech: config.ai.openAiKey
+      ? new OpenAiTranscriptionProvider(config.ai.openAiKey)
+      : new FakeTranscriptionProvider(),
     trips: new TripService(new DrizzleTripRepository(db), maps.source),
     checkDatabase: () => db.execute(sql`select 1`),
     webOrigins: config.webOrigins,

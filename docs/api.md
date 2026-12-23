@@ -15,6 +15,7 @@ Anyone holding the cookie is treated as that visitor; there is no way to recover
 | `POST /api/places/search`           | 200        | 40, shared with routes                |
 | `POST /api/routes`                  | 200        | 40, shared with places                |
 | `POST /api/planner`                 | 200        | 10                                    |
+| `POST /api/speech`                  | 200        | 10                                    |
 | `GET /api/trips`                    | 200        |                                       |
 | `POST /api/trips`                   | 201 or 200 |                                       |
 | `DELETE /api/trips`                 | 204        |                                       |
@@ -143,6 +144,16 @@ Sending the answer with that `conversationId` and `chosenPlaceId` returns a prop
 
 If the model or map service fails, or 10 seconds pass, the status is still 200 and `type` is `unavailable`, with a `text` to show and the `places` found so far.
 
+## Speech
+
+`POST /api/speech` takes a recording as the request body, up to 1 MB, with the content type `audio/webm` or `audio/mp4`. It returns the words, which the web app then sends to the planner. Nothing is stored.
+
+```json
+{ "text": "Get gas, then take me to the clinic by 9:30 p.m.", "simulated": false }
+```
+
+`text` is empty when no words were recognised. Without an OpenAI key, `simulated` is true and the words are a fixed sample. A larger recording returns 413.
+
 ## Trips
 
 `POST /api/trips` needs an `Idempotency-Key` header holding a UUID. The body is a route request without `arriveBy`, plus a `title`.
@@ -183,4 +194,4 @@ Repeating the request with the same key returns the same trip with status 200. T
 | 422    | `PLACE_NOT_FOUND`, `ROUTE_NOT_FOUND` | A place no longer exists, or no road connects the places |
 | 429    | `RATE_LIMITED`                       | Too many requests                                        |
 | 500    | `INTERNAL`                           | Unexpected error; `requestId` finds it in the logs       |
-| 503    | `PROVIDER_UNAVAILABLE`               | The map service did not answer                           |
+| 503    | `PROVIDER_UNAVAILABLE`               | The map or speech service did not answer                 |
