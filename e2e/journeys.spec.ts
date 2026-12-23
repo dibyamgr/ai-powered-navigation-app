@@ -108,6 +108,25 @@ test('plans, saves, reopens and deletes a trip without AI', async ({ page }) => 
   await expect(page.getByText(/Trips you save appear here/)).toBeVisible();
 });
 
+test('deletes everything about the visitor on request', async ({ page }) => {
+  await page.goto('/');
+  await button(page, 'Saved trips').click();
+  await expect(page.getByText(/Trips you save appear here/)).toBeVisible();
+  const deleted = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/api/session') && response.request().method() === 'DELETE',
+  );
+  const restarted = page.waitForResponse(
+    (response) => response.url().endsWith('/api/session') && response.status() === 201,
+  );
+  await button(page, 'Delete all my data').click();
+  await button(page, 'Delete everything').click();
+  expect((await deleted).status()).toBe(204);
+  // A new visitor, not the old one resumed.
+  await restarted;
+  await expect(page.getByLabel('Describe your trip')).toBeVisible();
+});
+
 test('offers other ways to start when location is refused', async ({ page }) => {
   await page.goto('/');
   await button(page, 'Use my location').click();
