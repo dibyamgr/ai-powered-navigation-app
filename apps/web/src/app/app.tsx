@@ -12,9 +12,12 @@ import { StartPointPanel } from '../features/location/start-point-panel';
 import { StartRow } from '../features/location/start-row';
 import { useStartPoint } from '../features/location/use-start-point';
 import { MapSurface } from '../features/map/map-surface';
+import { MapOverlay } from '../features/navigation/map-overlay';
 import { NavigationPanel } from '../features/navigation/navigation-panel';
 import { useNavigationSession, useNavigationState } from '../features/navigation/use-navigation';
 import { GoogleAttribution, PlaceSearch } from '../features/places/place-search';
+import { PreviewPanel } from '../features/preview/preview-panel';
+import { TripTour } from '../features/preview/trip-tour';
 import { SaveTripForm } from '../features/saved-trips/save-trip-form';
 import { SavedTripsPanel } from '../features/saved-trips/saved-trips-panel';
 import { fetchTrip } from '../features/saved-trips/use-saved-trips';
@@ -27,18 +30,14 @@ import { RouteSummary } from '../features/trip/route-summary';
 import { StopList } from '../features/trip/stop-list';
 import { useTripPlanner } from '../features/trip/use-trip-planner';
 import { ApiRequestError } from '../lib/api-client';
+import { AppHeader } from './app-header';
+import type { Stage } from './app-header';
 
 /** St. John's, Newfoundland and Labrador. */
 const INITIAL_CENTER: LatLng = { lat: 47.5615, lng: -52.7126 };
 
 const SAMPLE_TRIP_MESSAGE =
   'This trip uses invented sample places, so it cannot be opened with Google Maps. You can delete it.';
-
-type View = 'plan' | 'saved';
-const VIEWS: { view: View; label: string }[] = [
-  { view: 'plan', label: 'Plan a trip' },
-  { view: 'saved', label: 'Saved trips' },
-];
 
 /** Brings the choices for a late trip into view when they appear. */
 const scrollIntoView = (element: HTMLElement | null) => {
@@ -49,7 +48,9 @@ export function App() {
   const start = useStartPoint();
   const session = useSession();
   const planner = useTripPlanner(start.point);
-  const [view, setView] = useState<View>('plan');
+  const [view, setView] = useState<'plan' | 'saved'>('plan');
+  /** Set while the planned route is being previewed. */
+  const [tour, setTour] = useState<TripTour>();
   // Kept outside React state, because the map reports its centre on every frame while it moves.
   const mapCenter = useRef(INITIAL_CENTER);
   const trackCenter = useCallback((center: LatLng) => {
@@ -127,20 +128,36 @@ export function App() {
   const stopIndex = useNavigationState(navigation, (state) => state?.stopIndex ?? 0);
   const passedStops = useNavigationState(navigation, (state) => state?.passedStops ?? 0);
 
+  const stage: Stage = driveRoute ? 'navigate' : tour ? 'preview' : view;
+  const drive = (route: RoutePlan, isSimulated = false) => {
+    setTour(undefined);
+    setView('plan');
+    if (isSimulated) navigation.simulate(route);
+    else navigation.start(route);
+  };
+  const selectStage = (target: Stage) => {
+    if (target === 'navigate') {
+      if (route) drive(route);
+      return;
+    }
+    setTour(target === 'preview' && route ? new TripTour(route) : undefined);
+    setView(target === 'saved' ? 'saved' : 'plan');
+  };
+
   /** Returns to planning with the current position and the stops that are still ahead. */
   const changeTrip = () => {
-    const drive = navigation.getState();
-    if (!drive) return;
-    const { fix } = drive;
+    const current = navigation.getState();
+    if (!current) return;
+    const { fix } = current;
     if (fix) {
       start.choose(
-        drive.isSimulated
+        current.isSimulated
           ? { source: 'manual', location: fix.location }
           : { source: 'device', ...fix },
       );
     }
-    const ahead = drive.status === 'visiting' ? drive.stopIndex + 1 : drive.stopIndex;
-    planner.dispatch({ type: 'replaced', stops: drive.route.stops.slice(ahead) });
+    const ahead = current.status === 'visiting' ? current.stopIndex + 1 : current.stopIndex;
+    planner.dispatch({ type: 'replaced', stops: current.route.stops.slice(ahead) });
     navigation.end();
   };
 
@@ -167,225 +184,257 @@ export function App() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="relative flex h-dvh flex-col-reverse md:block">
-        {/* On wide screens the gap below the panel keeps the map provider's logo visible. */}
-        <main className="bg-surface shadow-panel z-10 flex max-h-[62dvh] flex-col md:absolute md:top-4 md:bottom-10 md:left-4 md:max-h-none md:w-[26rem] md:rounded-2xl">
-          <h1 className="sr-only">Trip planner</h1>
-          {driveRoute ? (
-            <NavigationPanel session={navigation} onChangeTrip={changeTrip} />
-          ) : (
-            <>
-              <nav aria-label="Views" className="border-line flex shrink-0 gap-6 border-b px-5">
-                {VIEWS.map(({ view: target, label }) => (
-                  <button
-                    key={target}
-                    type="button"
-                    aria-current={view === target ? 'page' : undefined}
-                    onClick={() => {
-                      setView(target);
-                    }}
-                    className="text-ink-soft hover:text-ink aria-[current=page]:border-route aria-[current=page]:text-ink -mb-px min-h-14 border-b-[3px] border-transparent pt-1 font-bold transition-colors"
-                  >
-                    {label}
-                  </button>
-                ))}
-              </nav>
-
-              <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-5">
-                {session.isError && (
-                  <div role="alert" className="border-alert space-y-3 border-l-4 pl-3 text-sm">
-                    <p>
-                      The trip service is not responding. You can still set your start point while
-                      it reconnects.
-                    </p>
-                    <Button
-                      variant="secondary"
-                      disabled={session.isFetching}
-                      onClick={() => void session.refetch()}
-                    >
-                      Try again
-                    </Button>
-                  </div>
-                )}
-
-                {view === 'saved' ? (
-                  <>
-                    {opening.error && <ErrorNotice error={opening.error} />}
-                    <SavedTripsPanel
-                      hasSession={session.isSuccess}
-                      isOpening={opening.isPending}
-                      onOpen={opening.mutate}
-                    />
-                  </>
-                ) : (
-                  <>
-                    {sources.includes('fake') && (
-                      <p className="bg-mist rounded-lg p-3 text-sm">
-                        Sample data: these places are invented and travel times are estimates.
+      <div className="flex h-dvh flex-col">
+        <AppHeader
+          stage={stage}
+          hasRoute={route !== undefined && !isReviewing}
+          onSelect={selectStage}
+        />
+        <div className="relative flex min-h-0 flex-1 flex-col-reverse md:block">
+          {/* On wide screens the gap below the panel keeps the map provider's logo visible. */}
+          <main
+            className={`bg-surface shadow-panel z-10 flex max-h-[62%] flex-col md:absolute md:bottom-10 md:left-4 md:w-[26rem] md:rounded-3xl ${
+              stage === 'plan' || stage === 'saved'
+                ? 'md:top-4 md:max-h-none'
+                : 'md:max-h-[calc(100%-3.5rem)]'
+            }`}
+          >
+            {driveRoute ? (
+              <NavigationPanel session={navigation} onChangeTrip={changeTrip} />
+            ) : tour ? (
+              <PreviewPanel
+                tour={tour}
+                onStart={() => {
+                  drive(tour.route);
+                }}
+                onSimulate={() => {
+                  drive(tour.route, true);
+                }}
+              />
+            ) : (
+              <>
+                <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-5">
+                  {session.isError && (
+                    <div role="alert" className="border-alert space-y-3 border-l-4 pl-3 text-sm">
+                      <p>
+                        The trip service is not responding. You can still set your start point while
+                        it reconnects.
                       </p>
-                    )}
-                    {!isPicking && (
-                      <AssistantPanel
-                        assistant={assistant}
-                        hasStart={start.point !== undefined}
-                        hasStops={stops.length > 0}
-                        onAccept={acceptProposal}
-                        onRevise={reviseTrip}
-                        onAddPlace={(place) => {
-                          planner.dispatch({ type: 'added', place, category: 'other' });
-                        }}
+                      <Button
+                        variant="secondary"
+                        disabled={session.isFetching}
+                        onClick={() => void session.refetch()}
+                      >
+                        Try again
+                      </Button>
+                    </div>
+                  )}
+
+                  {view === 'saved' ? (
+                    <>
+                      {opening.error && <ErrorNotice error={opening.error} />}
+                      <SavedTripsPanel
+                        hasSession={session.isSuccess}
+                        isOpening={opening.isPending}
+                        onOpen={opening.mutate}
                       />
-                    )}
-                    <div className={isPicking ? undefined : 'border-line border-t pt-5'}>
-                      <StartRow
-                        point={start.point}
-                        route={route}
-                        hasStops={stops.length > 0}
-                        isEditing={isEditingStart || isPicking}
-                        onEdit={() => {
-                          setIsEditingStart(true);
-                        }}
-                        onCancelEdit={() => {
-                          setIsEditingStart(false);
-                          setIsPicking(false);
-                        }}
-                        editor={
-                          <StartPointPanel
-                            request={start.request}
-                            isPicking={isPicking}
-                            onUseDevice={start.requestDeviceLocation}
-                            onStartPicking={() => {
-                              setIsPicking(true);
-                            }}
-                            onConfirmPick={() => {
-                              start.choose({ source: 'manual', location: mapCenter.current });
-                              setIsPicking(false);
-                            }}
-                            onCancelPick={() => {
-                              setIsPicking(false);
-                            }}
-                            search={
-                              <PlaceSearch
-                                label="Or search for a start"
-                                selectLabel="Start at"
-                                getNear={getNear}
-                                onSelect={(place) => {
-                                  start.choose({
-                                    source: 'place',
-                                    location: place.location,
-                                    place,
-                                  });
+                    </>
+                  ) : (
+                    <>
+                      {sources.includes('fake') && (
+                        <p className="bg-mist rounded-xl p-3 text-sm">
+                          Sample data: these places are invented and travel times are estimates.
+                        </p>
+                      )}
+                      {!isPicking && (
+                        <AssistantPanel
+                          assistant={assistant}
+                          hasStart={start.point !== undefined}
+                          hasStops={stops.length > 0}
+                          onAccept={acceptProposal}
+                          onRevise={reviseTrip}
+                          onAddPlace={(place) => {
+                            planner.dispatch({ type: 'added', place, category: 'other' });
+                          }}
+                        />
+                      )}
+                      <section
+                        aria-label="Trip timeline"
+                        className={isPicking ? undefined : 'border-line border-t pt-5'}
+                      >
+                        {stops.length > 0 && !isPicking && (
+                          <h2 className="mb-3 text-lg font-bold tracking-tight">Trip timeline</h2>
+                        )}
+                        <StartRow
+                          point={start.point}
+                          route={route}
+                          hasStops={stops.length > 0}
+                          isEditing={isEditingStart || isPicking}
+                          onEdit={() => {
+                            setIsEditingStart(true);
+                          }}
+                          onCancelEdit={() => {
+                            setIsEditingStart(false);
+                            setIsPicking(false);
+                          }}
+                          editor={
+                            <StartPointPanel
+                              request={start.request}
+                              isPicking={isPicking}
+                              onUseDevice={start.requestDeviceLocation}
+                              onStartPicking={() => {
+                                setIsPicking(true);
+                              }}
+                              onConfirmPick={() => {
+                                start.choose({ source: 'manual', location: mapCenter.current });
+                                setIsPicking(false);
+                              }}
+                              onCancelPick={() => {
+                                setIsPicking(false);
+                              }}
+                              search={
+                                <PlaceSearch
+                                  label="Or search for a start"
+                                  selectLabel="Start at"
+                                  getNear={getNear}
+                                  onSelect={(place) => {
+                                    start.choose({
+                                      source: 'place',
+                                      location: place.location,
+                                      place,
+                                    });
+                                  }}
+                                />
+                              }
+                            />
+                          }
+                        />
+                        <StopList stops={stops} route={route} dispatch={planner.dispatch} />
+                      </section>
+                      {!isPicking && stops.length > 0 && (
+                        <section aria-label="Arrival time" className="space-y-3">
+                          <DeadlineField
+                            arriveBy={planner.arriveBy}
+                            onChange={planner.setArriveBy}
+                          />
+                          {isLate && !isReviewing && (
+                            <div ref={scrollIntoView}>
+                              <DeadlineOptions
+                                route={route}
+                                isDisabled={planner.isPlanning}
+                                onRevise={(revision) => {
+                                  reviseTrip(route, revision);
                                 }}
                               />
-                            }
-                          />
-                        }
-                      />
-                      <StopList stops={stops} route={route} dispatch={planner.dispatch} />
-                    </div>
-                    {!isPicking && stops.length > 0 && (
-                      <section aria-label="Arrival time" className="space-y-3">
-                        <DeadlineField arriveBy={planner.arriveBy} onChange={planner.setArriveBy} />
-                        {isLate && !isReviewing && (
-                          <div ref={scrollIntoView}>
-                            <DeadlineOptions
-                              route={route}
-                              isDisabled={planner.isPlanning}
-                              onRevise={(revision) => {
-                                reviseTrip(route, revision);
+                            </div>
+                          )}
+                        </section>
+                      )}
+
+                      {!isPicking && (
+                        <section aria-label="Add places" className="border-line border-t pt-5">
+                          {stops.length < MAX_PLACES ? (
+                            <PlaceSearch
+                              label={
+                                stops.length === 0 ? 'Where are you going?' : 'Add another place'
+                              }
+                              selectLabel="Add"
+                              getNear={getNear}
+                              showCategories
+                              onSelect={(place, category) => {
+                                planner.dispatch({ type: 'added', place, category });
                               }}
                             />
-                          </div>
-                        )}
-                      </section>
-                    )}
-
-                    {!isPicking && (
-                      <section aria-label="Add places" className="border-line border-t pt-5">
-                        {stops.length < MAX_PLACES ? (
-                          <PlaceSearch
-                            label={
-                              stops.length === 0 ? 'Where are you going?' : 'Add another place'
-                            }
-                            selectLabel="Add"
-                            getNear={getNear}
-                            showCategories
-                            onSelect={(place, category) => {
-                              planner.dispatch({ type: 'added', place, category });
+                          ) : (
+                            <p className="text-sm">
+                              This trip has the most places allowed ({MAX_PLACES}).
+                            </p>
+                          )}
+                        </section>
+                      )}
+                      {route && request && !isPicking && !isReviewing && (
+                        <section
+                          aria-label="Keep this trip"
+                          className="border-line space-y-4 border-t pt-5"
+                        >
+                          <SaveTripForm key={JSON.stringify(request)} request={request} />
+                          <Button
+                            variant="quiet"
+                            className="-ml-4"
+                            onClick={() => {
+                              drive(route, true);
                             }}
-                          />
-                        ) : (
-                          <p className="text-sm">
-                            This trip has the most places allowed ({MAX_PLACES}).
-                          </p>
-                        )}
-                      </section>
-                    )}
-                    {sources.includes('google') && <GoogleAttribution />}
-                  </>
-                )}
-              </div>
-
-              {view === 'plan' && !isPicking && !isReviewing && stops.length > 0 && (
-                <footer className="border-line shrink-0 space-y-3 border-t p-5">
-                  {!start.point && (
-                    <p className="text-sm">Set your start point to see the route.</p>
-                  )}
-                  {planner.error && <ErrorNotice error={planner.error} />}
-                  {request && !route && (
-                    <Button
-                      className="w-full"
-                      disabled={planner.isPlanning}
-                      onClick={() => {
-                        // A failure is held by the planner and shown above.
-                        planner.planRoute(request).catch(() => undefined);
-                      }}
-                    >
-                      {planner.isPlanning ? 'Finding a route…' : 'Show route'}
-                    </Button>
-                  )}
-                  {route && request && (
-                    <>
-                      <RouteSummary route={route} />
-                      {route.deadline && <DeadlineStatus {...route.deadline} />}
-                      <div className="grid grid-cols-2 gap-2">
-                        <Button
-                          onClick={() => {
-                            navigation.start(route);
-                          }}
-                        >
-                          Start navigation
-                        </Button>
-                        <Button
-                          variant="secondary"
-                          onClick={() => {
-                            navigation.simulate(route);
-                          }}
-                        >
-                          Simulate drive
-                        </Button>
-                      </div>
-                      <SaveTripForm key={JSON.stringify(request)} request={request} />
+                          >
+                            Simulate drive
+                          </Button>
+                        </section>
+                      )}
+                      {sources.includes('google') && <GoogleAttribution />}
                     </>
                   )}
-                </footer>
-              )}
-            </>
-          )}
-        </main>
+                </div>
 
-        <section aria-label="Map" className="min-h-0 flex-1 md:absolute md:inset-0">
-          <MapSurface
-            initialCenter={INITIAL_CENTER}
-            start={driveRoute ? undefined : start.point?.location}
-            stops={mapStops}
-            route={driveRoute ?? route}
-            vehicle={driveRoute && navigation.vehicle}
-            isPicking={isPicking}
-            hasGoogleContent={sources.includes('google')}
-            onCenterChange={trackCenter}
-          />
-        </section>
+                {view === 'plan' && !isPicking && !isReviewing && stops.length > 0 && (
+                  <footer className="border-line shrink-0 space-y-3 border-t p-5">
+                    {!start.point && (
+                      <p className="text-sm">Set your start point to see the route.</p>
+                    )}
+                    {planner.error && <ErrorNotice error={planner.error} />}
+                    {request && !route && (
+                      <Button
+                        className="w-full"
+                        disabled={planner.isPlanning}
+                        onClick={() => {
+                          // A failure is held by the planner and shown above.
+                          planner.planRoute(request).catch(() => undefined);
+                        }}
+                      >
+                        {planner.isPlanning ? 'Finding a route…' : 'Show route'}
+                      </Button>
+                    )}
+                    {route && request && (
+                      <>
+                        <RouteSummary route={route} />
+                        {route.deadline && <DeadlineStatus {...route.deadline} />}
+                        <div className="grid grid-cols-2 gap-2">
+                          <Button
+                            onClick={() => {
+                              drive(route);
+                            }}
+                          >
+                            Start navigation
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            onClick={() => {
+                              selectStage('preview');
+                            }}
+                          >
+                            Preview trip
+                          </Button>
+                        </div>
+                      </>
+                    )}
+                  </footer>
+                )}
+              </>
+            )}
+          </main>
+
+          <section aria-label="Map" className="relative min-h-0 flex-1 md:absolute md:inset-0">
+            <MapSurface
+              initialCenter={INITIAL_CENTER}
+              start={driveRoute ? undefined : start.point?.location}
+              stops={mapStops}
+              route={driveRoute ?? route}
+              vehicle={driveRoute ? navigation.vehicle : tour}
+              isPicking={isPicking}
+              hasGoogleContent={sources.includes('google')}
+              onCenterChange={trackCenter}
+            />
+            <MapOverlay session={navigation} />
+          </section>
+        </div>
       </div>
     </MotionConfig>
   );

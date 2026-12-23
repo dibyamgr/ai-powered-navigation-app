@@ -4,8 +4,9 @@ import type { ReactNode } from 'react';
 
 import type { RoutePlan } from '@app/contracts';
 
+import { CATEGORY_ICONS } from './category-icons';
 import type { DraftStop, DraftStopsAction } from './draft-stops';
-import { stopColor } from './stop-colors';
+import { StopNumber } from './stop-number';
 import { TimelineRow } from './timeline-row';
 
 const MAX_VISIT_MINUTES = 480;
@@ -33,18 +34,11 @@ export function StopList({ stops, route, dispatch }: StopListProps) {
           >
             <TimelineRow
               heading={name}
+              icon={CATEGORY_ICONS[stop.category]}
               hasNext={!isDestination}
               time={route?.legs[index]?.arriveAt}
               nextLeg={route?.legs[index + 1]}
-              marker={
-                <span
-                  aria-hidden
-                  className="grid size-8 place-items-center rounded-full pt-0.5 font-extrabold text-white"
-                  style={{ backgroundColor: stopColor(index) }}
-                >
-                  {index + 1}
-                </span>
-              }
+              marker={<StopNumber index={index} />}
             >
               <p className="text-ink-soft truncate text-sm" title={address}>
                 {address}

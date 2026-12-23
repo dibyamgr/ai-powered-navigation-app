@@ -68,6 +68,21 @@ describe('progress', () => {
     expect(Date.parse(stops[0]?.arriveAt ?? '')).toBeCloseTo(T0 + 200_000, -3);
   });
 
+  it('gives the next instruction with its distance, until the last one is passed', () => {
+    const route = routeThrough(START, 'A');
+    const [leg] = route.legs;
+    if (!leg) throw new Error('Missing leg');
+    leg.maneuvers = [
+      { direction: 'straight', text: 'Head north', metersIntoLeg: 0 },
+      { direction: 'right', text: 'Turn right', metersIntoLeg: 800 },
+    ];
+    const started: NavigationAction = { type: 'started', route, at: T0, isSimulated: false };
+    const { nextManeuver } = estimate(run([started, fix(at(500), 50)]));
+    expect(nextManeuver?.text).toBe('Turn right');
+    expect(nextManeuver?.metersAway).toBeCloseTo(300, -1);
+    expect(estimate(run([started, fix(at(900), 90)])).nextManeuver).toBeUndefined();
+  });
+
   it('ignores a fix too inaccurate to place on a street', () => {
     const state = run([begin('A'), fix(at(500), 1), fix(at(500, 900), 2, 400)]);
     expect(state).toMatchObject({ isSignalWeak: true, offRouteFixes: 0 });

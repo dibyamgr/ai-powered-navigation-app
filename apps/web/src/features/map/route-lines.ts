@@ -8,6 +8,7 @@ const TRAVELLED_INTERVAL_MS = 250;
 
 /** Draws a route on a Google map with the same few lines for as long as the map exists. */
 export class RouteLines {
+  private readonly glow: google.maps.Polyline;
   private readonly casing: google.maps.Polyline;
   private readonly ahead: google.maps.Polyline;
   private readonly travelled: google.maps.Polyline;
@@ -18,10 +19,12 @@ export class RouteLines {
   constructor(map: google.maps.Map) {
     const line = (strokeColor: string, strokeWeight: number, zIndex: number) =>
       new google.maps.Polyline({ map, strokeColor, strokeWeight, zIndex, clickable: false });
+    this.glow = line('#16b78c', 20, 0);
+    this.glow.setOptions({ strokeOpacity: 0.35 });
     // The white casing keeps the line legible over busy streets.
-    this.casing = line('#ffffff', 9, 1);
-    this.travelled = line('#93a5b1', 5, 2);
-    this.ahead = line('#2f3fd6', 5, 3);
+    this.casing = line('#ffffff', 10, 1);
+    this.travelled = line('#93a5b1', 6, 2);
+    this.ahead = line('#0a8f6a', 6, 3);
   }
 
   /** Grows the line from its start, which shows the direction of travel. */
@@ -30,6 +33,7 @@ export class RouteLines {
     this.path = path;
     this.travelled.setPath([]);
     if (!isAnimated) {
+      this.glow.setPath(path);
       this.casing.setPath(path);
       this.ahead.setPath(path);
       return;
@@ -39,6 +43,7 @@ export class RouteLines {
       const share = Math.min(1, (performance.now() - startedAt) / REVEAL_MS);
       const eased = 1 - (1 - share) ** 3;
       const shown = path.slice(0, Math.max(1, Math.ceil(path.length * eased)));
+      this.glow.setPath(shown);
       this.casing.setPath(shown);
       this.ahead.setPath(shown);
       this.frame = share < 1 ? requestAnimationFrame(step) : undefined;
@@ -52,12 +57,14 @@ export class RouteLines {
     if (now - this.updatedAt < TRAVELLED_INTERVAL_MS) return;
     this.updatedAt = now;
     this.travelled.setPath([...this.path.slice(0, onPath.nextVertex), location]);
-    this.ahead.setPath([location, ...this.path.slice(onPath.nextVertex)]);
+    const remaining = [location, ...this.path.slice(onPath.nextVertex)];
+    this.ahead.setPath(remaining);
+    this.glow.setPath(remaining);
   }
 
   remove(): void {
     this.cancelReveal();
-    for (const line of [this.casing, this.travelled, this.ahead]) line.setMap(null);
+    for (const line of [this.glow, this.casing, this.travelled, this.ahead]) line.setMap(null);
   }
 
   private cancelReveal(): void {

@@ -1,4 +1,4 @@
-import type { LatLng, RoutePlan } from '@app/contracts';
+import type { LatLng, Maneuver, RoutePlan } from '@app/contracts';
 
 import { metersBetween } from '../../lib/geo';
 import { createTrack, locate } from './track';
@@ -200,6 +200,8 @@ export interface NavigationEstimate {
   /** Share of the current drive that is complete, from 0 to 1. */
   legProgress: number;
   metersToStop: number;
+  /** Next instruction before the stop. Absent on the last stretch or without directions. */
+  nextManeuver: (Maneuver & { metersAway: number }) | undefined;
   stops: StopEstimate[];
   /** Time left at the destination, negative when late. Set only for a trip with a deadline. */
   slackSeconds: number | undefined;
@@ -235,11 +237,20 @@ export function estimate(state: NavigationState): NavigationEstimate {
     };
   });
   const arriveAt = stops.at(-1)?.arriveAt;
+  const drivenMeters = (1 - remaining) * (currentLeg?.distanceMeters ?? 0);
+  const nextManeuver =
+    status === 'driving'
+      ? currentLeg?.maneuvers?.find(({ metersIntoLeg }) => metersIntoLeg > drivenMeters)
+      : undefined;
   return {
     slackSeconds:
       state.arriveBy && arriveAt
         ? (Date.parse(state.arriveBy) - Date.parse(arriveAt)) / 1000
         : undefined,
+    nextManeuver: nextManeuver && {
+      ...nextManeuver,
+      metersAway: nextManeuver.metersIntoLeg - drivenMeters,
+    },
     legProgress: 1 - remaining,
     metersToStop: remaining * (currentLeg?.distanceMeters ?? 0),
     stops,

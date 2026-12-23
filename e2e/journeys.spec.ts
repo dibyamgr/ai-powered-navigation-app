@@ -55,6 +55,12 @@ test('plans a late trip by description, fixes it, and drives it to the end', asy
 
   await button(page, /^Leave out Harbour Fuel/).click();
   await expect(button(page, /^Leave out/)).toHaveCount(0);
+
+  await button(page, 'Preview trip').click();
+  await button(page, 'Pause preview').click();
+  await expect(page.getByRole('slider', { name: 'Preview position' })).toBeVisible();
+  await expectAccessible(page);
+  await expectNoSidewaysScroll(page);
   await button(page, 'Simulate drive').click();
   await expect(page.getByText('Simulated drive, faster than real time')).toBeVisible();
   const rerouted = waitForRouteRequest(page);

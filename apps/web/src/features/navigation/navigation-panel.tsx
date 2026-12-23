@@ -1,13 +1,13 @@
-import { TriangleAlert } from 'lucide-react';
+import { Check, Sparkles } from 'lucide-react';
 
 import { Button } from '../../components/button';
 import { formatDistance, formatDuration, formatTime } from '../../lib/format';
 import { GoogleAttribution } from '../places/place-search';
 import { DeadlineStatus } from '../trip/deadline-notice';
-import { stopColor } from '../trip/stop-colors';
+import { StopNumber } from '../trip/stop-number';
+import type { NavigationSession } from './navigation-session';
 import { estimate } from './navigation-state';
 import type { NavigationState, RerouteReason, StopEstimate } from './navigation-state';
-import type { NavigationSession } from './navigation-session';
 import { useNavigationState } from './use-navigation';
 
 const REROUTE_MESSAGES: Record<RerouteReason, string> = {
@@ -29,35 +29,35 @@ export function NavigationPanel({ session, onChangeTrip }: NavigationPanelProps)
   const [next, ...later] = stops;
   if (!next) return null;
   const { name, address } = next.stop.place;
+  const hasArrived = state.status === 'arrived';
 
   return (
     <section aria-label="Navigation" className="flex min-h-0 flex-1 flex-col">
-      {state.isSimulated && (
-        <p className="bg-ink flex shrink-0 items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white md:rounded-t-2xl">
-          <TriangleAlert aria-hidden size={16} />
-          Simulated drive, faster than real time
-        </p>
-      )}
-
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
-        <div>
-          <p className="text-ink-soft font-semibold">{HEADINGS[state.status]}</p>
-          <div className="mt-1 flex items-start gap-3">
+        <div className="flex items-start gap-3">
+          <div className="pt-1">
             <StopNumber index={next.tripIndex} />
-            <div className="min-w-0">
-              <h2 className="text-2xl leading-tight font-extrabold tracking-tight">{name}</h2>
-              <p className="text-ink-soft truncate text-sm">{address}</p>
-            </div>
+          </div>
+          <div className="min-w-0">
+            <p className="text-ink-soft text-sm font-semibold">{HEADINGS[state.status]}</p>
+            <h2 className="text-2xl leading-tight font-bold tracking-tight">{name}</h2>
+            <p className="text-ink-soft truncate text-sm">{address}</p>
           </div>
         </div>
 
         {state.status === 'driving' && (
           <div>
-            <div className="flex items-baseline justify-between gap-3 tabular-nums">
-              <p className="text-4xl font-extrabold tracking-tight">
-                {formatDuration(next.secondsAway)}
-              </p>
-              <p className="text-lg font-bold">Arrive {formatTime(next.arriveAt)}</p>
+            <div className="flex items-end justify-between gap-3 tabular-nums">
+              <div>
+                <p className="text-4xl font-bold tracking-tight">
+                  {formatDuration(next.secondsAway)}
+                </p>
+                <p className="text-ink-soft text-sm">{formatDistance(metersToStop)} to go</p>
+              </div>
+              <div className="border-line border-l pl-5">
+                <p className="text-ink-soft text-sm">Arrive</p>
+                <p className="text-xl font-bold">{formatTime(next.arriveAt)}</p>
+              </div>
             </div>
             <div
               role="progressbar"
@@ -68,34 +68,42 @@ export function NavigationPanel({ session, onChangeTrip }: NavigationPanelProps)
               className="bg-line mt-3 h-2 overflow-hidden rounded-full"
             >
               <div
-                className="bg-route h-full origin-left transition-transform duration-500 ease-linear"
+                className="bg-route-bright h-full origin-left rounded-full transition-transform duration-500 ease-linear"
                 style={{ transform: `scaleX(${legProgress})` }}
               />
             </div>
-            <p className="text-ink-soft mt-1.5 text-sm tabular-nums">
-              {formatDistance(metersToStop)} to go
-            </p>
           </div>
         )}
 
-        <p role="status" className="text-route-deep font-semibold empty:hidden">
-          {statusMessage(state)}
-        </p>
+        <div className="bg-ai-soft flex gap-3 rounded-2xl p-4">
+          <Sparkles
+            aria-hidden
+            size={20}
+            className={`text-ai mt-0.5 shrink-0 ${state.pending ? 'animate-pulse' : ''}`}
+          />
+          <div className="min-w-0">
+            <p className="text-ai text-sm font-bold">Trip updates</p>
+            <p role="status">{statusMessage(state)}</p>
+          </div>
+        </div>
+        {next.tripIndex + later.length > 0 && (
+          <TripProgress next={next} later={later} hasArrived={hasArrived} />
+        )}
+
+        {state.arriveBy && slackSeconds !== undefined && !hasArrived && (
+          <DeadlineStatus slackSeconds={slackSeconds} at={state.arriveBy} />
+        )}
+
         {state.isDenied && (
           <p role="alert" className="border-alert border-l-4 pl-3 text-sm">
             Location access is off, so your position cannot be followed. Allow it in your browser
             settings, then start again.
           </p>
         )}
-
-        {state.arriveBy && slackSeconds !== undefined && state.status !== 'arrived' && (
-          <DeadlineStatus slackSeconds={slackSeconds} at={state.arriveBy} />
-        )}
-        {later.length > 0 && <LaterStops stops={later} />}
         {state.route.source === 'google' && <GoogleAttribution />}
       </div>
 
-      <footer className="border-line flex shrink-0 flex-wrap gap-2 border-t p-5">
+      <footer className="border-line flex shrink-0 flex-wrap gap-2 border-t p-4">
         {state.status === 'visiting' && (
           <Button
             className="w-full"
@@ -109,6 +117,7 @@ export function NavigationPanel({ session, onChangeTrip }: NavigationPanelProps)
         {state.status === 'driving' && later.length > 0 && (
           <Button
             variant="secondary"
+            className="px-3! sm:px-4!"
             onClick={() => {
               session.skipStop();
             }}
@@ -116,28 +125,19 @@ export function NavigationPanel({ session, onChangeTrip }: NavigationPanelProps)
             Skip this stop
           </Button>
         )}
-        {state.status === 'driving' && state.isSimulated && (
-          <Button
-            variant="secondary"
-            onClick={() => {
-              session.takeWrongTurn();
-            }}
-          >
-            Take a wrong turn
-          </Button>
-        )}
-        {state.status !== 'arrived' && (
-          <Button variant="secondary" onClick={onChangeTrip}>
+        {!hasArrived && (
+          <Button variant="secondary" className="px-3! sm:px-4!" onClick={onChangeTrip}>
             Change trip
           </Button>
         )}
         <Button
-          variant={state.status === 'arrived' ? 'primary' : 'quiet'}
+          variant={hasArrived ? 'primary' : 'quiet'}
+          className={hasArrived ? 'w-full' : 'px-3! sm:px-4!'}
           onClick={() => {
             session.end();
           }}
         >
-          {state.status === 'arrived' ? 'Done' : 'End'}
+          {hasArrived ? 'Done' : 'End'}
         </Button>
       </footer>
     </section>
@@ -153,31 +153,77 @@ const HEADINGS: Record<NavigationState['status'], string> = {
 function statusMessage(state: NavigationState): string {
   if (state.pending) return REROUTE_MESSAGES[state.pending.reason];
   if (state.failedReason) return 'No new route yet. Trying again shortly.';
+  if (state.status === 'arrived') return 'That was the last stop. Trip complete!';
+  if (state.status === 'visiting') return 'Take your time, then continue when you are ready.';
   if (state.isSignalWeak) return 'Weak location signal.';
-  return state.fix || state.status !== 'driving' ? '' : 'Waiting for your location…';
+  return state.fix
+    ? 'You are on route. Any change will appear here.'
+    : 'Waiting for your location…';
 }
 
-const StopNumber = ({ index }: { index: number }) => (
-  <span
-    aria-hidden
-    className="grid size-8 shrink-0 place-items-center rounded-full pt-0.5 font-extrabold text-white"
-    style={{ backgroundColor: stopColor(index) }}
-  >
-    {index + 1}
-  </span>
-);
+interface TripProgressProps {
+  next: StopEstimate;
+  later: StopEstimate[];
+  hasArrived: boolean;
+}
 
-const LaterStops = ({ stops }: { stops: StopEstimate[] }) => (
-  <div className="border-line border-t pt-4">
-    <h3 className="mb-3 font-bold">After that</h3>
-    <ol className="space-y-3">
-      {stops.map(({ tripIndex, stop, arriveAt }) => (
-        <li key={tripIndex} className="flex items-center gap-3">
-          <StopNumber index={tripIndex} />
-          <span className="min-w-0 flex-1 truncate font-semibold">{stop.place.name}</span>
-          <span className="font-bold tabular-nums">{formatTime(arriveAt)}</span>
-        </li>
-      ))}
-    </ol>
-  </div>
+/** Stops behind the driver are shown as done; a recalculated route no longer names them. */
+function TripProgress({ next, later, hasArrived }: TripProgressProps) {
+  const doneCount = next.tripIndex + (hasArrived ? 1 : 0);
+  const ahead = hasArrived ? [] : [next, ...later];
+  return (
+    <div role="group" aria-label="Trip progress" tabIndex={0} className="-mx-1 overflow-x-auto p-1">
+      <ol className="flex">
+        {Array.from({ length: doneCount }, (_, index) => (
+          <ProgressStep key={index} isFirst={index === 0} isReached label="Done">
+            <span className="bg-route grid size-8 place-items-center rounded-full text-white">
+              <Check aria-hidden size={18} strokeWidth={3} />
+            </span>
+          </ProgressStep>
+        ))}
+        {ahead.map(({ tripIndex, stop, arriveAt }) => (
+          <ProgressStep
+            key={tripIndex}
+            isFirst={tripIndex === 0}
+            isReached={tripIndex === next.tripIndex}
+            label={stop.place.name}
+            detail={formatTime(arriveAt)}
+          >
+            {tripIndex === next.tripIndex ? (
+              <StopNumber index={tripIndex} />
+            ) : (
+              <span
+                aria-hidden
+                className="border-line grid size-8 place-items-center rounded-full border-2 bg-white font-bold"
+              >
+                {tripIndex + 1}
+              </span>
+            )}
+          </ProgressStep>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+interface ProgressStepProps {
+  isFirst: boolean;
+  isReached: boolean;
+  label: string;
+  detail?: string;
+  children: React.ReactNode;
+}
+
+const ProgressStep = ({ isFirst, isReached, label, detail, children }: ProgressStepProps) => (
+  <li className="relative flex min-w-24 flex-1 flex-col items-center px-1 text-center text-sm">
+    {!isFirst && (
+      <span
+        aria-hidden
+        className={`absolute top-3.5 right-1/2 h-1 w-full ${isReached ? 'bg-route-bright' : 'bg-line'}`}
+      />
+    )}
+    <span className="relative z-10">{children}</span>
+    <span className="mt-1.5 line-clamp-2 leading-tight font-semibold">{label}</span>
+    {detail && <span className="text-ink-soft tabular-nums">{detail}</span>}
+  </li>
 );
