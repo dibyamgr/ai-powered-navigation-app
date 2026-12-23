@@ -2,27 +2,29 @@ import {
   AdvancedMarker,
   APILoadingStatus,
   APIProvider,
-  Map,
-  Polyline,
   useApiLoadingStatus,
   useMap,
 } from '@vis.gl/react-google-maps';
-import { useEffect, useState } from 'react';
+import { useReducedMotion } from 'motion/react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { LatLng } from '@app/contracts';
 
 import { Button } from '../../components/button';
-import { PositionPin, StartPin, StopPin } from './map-pins';
+import { followVehicle } from './follow-camera';
+import { MapCanvas } from './map-canvas';
+import { StartPin, StopPin, VehiclePin } from './map-pins';
 import type { MapSurfaceProps } from './map-surface';
-import { useRevealedPath } from './use-revealed-path';
+import { RouteLines } from './route-lines';
+import type { VehiclePose, VehicleSource } from './vehicle';
 
 const FIT_MARGIN = 64;
 /** Space taken by the floating trip panel, which overlaps the map from this width up. */
 const PANEL_BREAKPOINT = 768;
 const PANEL_SPACE = 440;
-const DRIVING_ZOOM = 16;
-/** Width of the world in pixels at zoom level 0. */
-const WORLD_PIXELS = 256;
+
+const coveredLeft = (map: google.maps.Map) =>
+  map.getDiv().clientWidth >= PANEL_BREAKPOINT ? PANEL_SPACE : 0;
 
 interface GoogleMapSurfaceProps extends MapSurfaceProps {
   apiKey: string;
@@ -33,16 +35,19 @@ interface GoogleMapSurfaceProps extends MapSurfaceProps {
 export function GoogleMapSurface({
   apiKey,
   mapId,
-  center,
+  initialCenter,
   start,
   stops,
   route,
-  position,
+  vehicle,
   onCenterChange,
   onLoadFailure,
 }: GoogleMapSurfaceProps) {
   const [isFollowing, setIsFollowing] = useState(true);
-  const isDriving = position !== undefined;
+  const stopFollowing = useCallback(() => {
+    setIsFollowing(false);
+  }, []);
+  const isDriving = vehicle !== undefined;
   // Each drive begins by following, even if the last one ended with the map moved away.
   const [wasDriving, setWasDriving] = useState(isDriving);
   if (isDriving !== wasDriving) {
@@ -53,55 +58,27 @@ export function GoogleMapSurface({
   return (
     <APIProvider apiKey={apiKey}>
       <LoadFailureWatcher onLoadFailure={onLoadFailure} />
-      <Map
+      <MapCanvas
         mapId={mapId}
-        defaultCenter={center}
-        defaultZoom={13}
-        gestureHandling="greedy"
-        streetViewControl={false}
-        mapTypeControl={false}
-        fullscreenControl={false}
-        cameraControl={false}
-        zoomControl
-        onDragstart={() => {
-          setIsFollowing(false);
-        }}
-        onCenterChanged={(event) => {
-          onCenterChange(event.detail.center);
-        }}
+        initialCenter={initialCenter}
+        onCenterChange={onCenterChange}
+        onDragStart={stopFollowing}
       >
         <FollowStart start={start} isRouteShown={route !== undefined} />
-        {route && (
-          <>
-            <RouteLine path={route.path} />
-            {!isDriving && <FitToPath path={route.path} />}
-          </>
-        )}
+        {route && <RouteLayer path={route.path} vehicle={vehicle} />}
+        {route && !isDriving && <FitToPath path={route.path} />}
         {start && (
           <AdvancedMarker position={start} title="Start" anchorLeft="-50%" anchorTop="-50%">
             <StartPin />
           </AdvancedMarker>
         )}
-        {position && (
-          <>
-            {isFollowing && <FollowPosition position={position} />}
-            <AdvancedMarker
-              position={position}
-              title="Your position"
-              anchorLeft="-50%"
-              anchorTop="-50%"
-              zIndex={10}
-            >
-              <PositionPin />
-            </AdvancedMarker>
-          </>
-        )}
+        {vehicle && <VehicleLayer vehicle={vehicle} isFollowing={isFollowing} />}
         {stops.map((stop) => (
           <AdvancedMarker key={stop.id} position={stop.location} title={stop.name}>
             <StopPin index={stop.index} />
           </AdvancedMarker>
         ))}
-      </Map>
+      </MapCanvas>
       {isDriving && !isFollowing && (
         <Button
           className="shadow-panel absolute top-4 right-4"
@@ -116,14 +93,91 @@ export function GoogleMapSurface({
   );
 }
 
-/** The white casing keeps the line legible over busy streets. */
-function RouteLine({ path }: { path: LatLng[] }) {
-  const revealed = useRevealedPath(path);
+function RouteLayer({ path, vehicle }: { path: LatLng[]; vehicle: VehicleSource | undefined }) {
+  const map = useMap();
+  const isMotionReduced = useReducedMotion();
+  const lines = useRef<RouteLines | undefined>(undefined);
+
+  useEffect(() => {
+    if (!map) return;
+    const created = new RouteLines(map);
+    lines.current = created;
+    return () => {
+      created.remove();
+      lines.current = undefined;
+    };
+  }, [map]);
+
+  useEffect(() => {
+    if (map) lines.current?.show(path, !isMotionReduced);
+  }, [map, path, isMotionReduced]);
+
+  useEffect(() => {
+    if (!vehicle) return;
+    const unsubscribe = vehicle.subscribe((pose) => {
+      lines.current?.follow(pose);
+    });
+    return () => {
+      unsubscribe();
+      // Clears the travelled part, which would otherwise stay visible after the drive.
+      lines.current?.show(path, false);
+    };
+  }, [vehicle, path]);
+  return null;
+}
+
+function VehicleLayer({ vehicle, isFollowing }: { vehicle: VehicleSource; isFollowing: boolean }) {
+  const map = useMap();
+  const isMotionReduced = useReducedMotion() ?? false;
+  const [initialLocation] = useState(vehicle.pose.location);
+  const marker = useRef<google.maps.marker.AdvancedMarkerElement>(null);
+  const pin = useRef<HTMLDivElement>(null);
+
+  // Moves the existing marker directly: a redraw through React for every frame would be wasteful.
+  useEffect(() => {
+    if (!map) return;
+    const place = ({ location, heading }: VehiclePose) => {
+      if (marker.current) marker.current.position = location;
+      if (pin.current) {
+        pin.current.style.transform = `rotate(${heading - (map.getHeading() ?? 0)}deg)`;
+      }
+    };
+    place(vehicle.pose);
+    const unsubscribe = vehicle.subscribe(place);
+    const rotation = map.addListener('heading_changed', () => {
+      place(vehicle.pose);
+    });
+    return () => {
+      unsubscribe();
+      rotation.remove();
+    };
+  }, [map, vehicle]);
+
+  useEffect(() => {
+    if (!map || !isFollowing) return;
+    return followVehicle(map, vehicle, { getCoveredLeft: () => coveredLeft(map), isMotionReduced });
+  }, [map, vehicle, isFollowing, isMotionReduced]);
+
+  useEffect(
+    () => () => {
+      map?.moveCamera({ heading: 0, tilt: 0 });
+    },
+    [map],
+  );
+
   return (
-    <>
-      <Polyline path={revealed} strokeColor="#ffffff" strokeWeight={9} zIndex={1} />
-      <Polyline path={revealed} strokeColor="#2f3fd6" strokeWeight={5} zIndex={2} />
-    </>
+    <AdvancedMarker
+      ref={marker}
+      position={initialLocation}
+      title="Your position"
+      anchorLeft="-50%"
+      anchorTop="-50%"
+      zIndex={10}
+    >
+      <div ref={pin}>
+        <VehiclePin />
+      </div>
+    </AdvancedMarker>
   );
 }
 
@@ -145,34 +199,17 @@ function FollowStart({
   return null;
 }
 
-/** Keeps the position centred in the part of the map that the panel leaves free. */
-function FollowPosition({ position }: { position: LatLng }) {
-  const map = useMap();
-  useEffect(() => {
-    map?.setZoom(DRIVING_ZOOM);
-  }, [map]);
-  useEffect(() => {
-    if (!map) return;
-    const isPanelOverMap = map.getDiv().clientWidth >= PANEL_BREAKPOINT;
-    const degreesPerPixel = 360 / (WORLD_PIXELS * 2 ** (map.getZoom() ?? DRIVING_ZOOM));
-    const shift = isPanelOverMap ? (PANEL_SPACE / 2) * degreesPerPixel : 0;
-    map.panTo({ lat: position.lat, lng: position.lng - shift });
-  }, [map, position]);
-  return null;
-}
-
 function FitToPath({ path }: { path: LatLng[] }) {
   const map = useMap();
   useEffect(() => {
     if (!map || path.length === 0) return;
     const bounds = new google.maps.LatLngBounds();
     for (const point of path) bounds.extend(point);
-    const isPanelOverMap = map.getDiv().clientWidth >= PANEL_BREAKPOINT;
     map.fitBounds(bounds, {
       top: FIT_MARGIN,
       right: FIT_MARGIN,
       bottom: FIT_MARGIN,
-      left: isPanelOverMap ? PANEL_SPACE + FIT_MARGIN : FIT_MARGIN,
+      left: coveredLeft(map) + FIT_MARGIN,
     });
   }, [map, path]);
   return null;

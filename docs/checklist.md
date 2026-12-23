@@ -47,6 +47,7 @@ Single source of progress. A box is ticked only when the work is merged and its 
 - [x] Position tracking and progress (FR-NAV-01)
 - [x] Off-route detection, recalculation, ETA refresh (FR-NAV-02..03)
 - [x] Simulated drive mode (FR-NAV-04)
+- [x] Smooth vehicle and camera movement without redrawing the interface
 - [ ] Drive with a real phone position
 
 ## M6 Evaluation and hardening
@@ -63,6 +64,8 @@ Single source of progress. A box is ticked only when the work is merged and its 
 
 ## M8 Visual polish
 
+- [ ] Redesigned interface: design system, journey states, destination cards
+- [ ] Turn instructions from provider data
 - [ ] 3D route view with reduced-motion and 2D fallback (NFR-A11Y-02)
 
 ## M9 Deployment and documentation

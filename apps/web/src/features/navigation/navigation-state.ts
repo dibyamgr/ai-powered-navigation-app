@@ -1,6 +1,7 @@
 import type { LatLng, RoutePlan } from '@app/contracts';
 
-import { createTrack, locate, metersBetween } from './track';
+import { metersBetween } from '../../lib/geo';
+import { createTrack, locate } from './track';
 import type { Track } from './track';
 
 /** Half the width of the corridor that counts as being on the route. */
@@ -37,6 +38,9 @@ export interface NavigationState {
   progress: number;
   fix: Fix | undefined;
   isSignalWeak: boolean;
+  isSimulated: boolean;
+  /** Location permission was refused, so no position will arrive. */
+  isDenied: boolean;
   offRouteFixes: number;
   /** Set while a new route is being requested. */
   pending: { reason: RerouteReason } | undefined;
@@ -49,9 +53,10 @@ export interface NavigationState {
 }
 
 export type NavigationAction =
-  | { type: 'started'; route: RoutePlan; at: number }
+  | { type: 'started'; route: RoutePlan; at: number; isSimulated: boolean }
   | { type: 'positioned'; fix: Fix; at: number }
   | { type: 'signalLost' }
+  | { type: 'denied' }
   | { type: 'continued' }
   | { type: 'skipped' }
   | { type: 'rerouted'; route: RoutePlan; at: number }
@@ -62,13 +67,17 @@ export function navigationReducer(
   state: NavigationState | undefined,
   action: NavigationAction,
 ): NavigationState | undefined {
-  if (action.type === 'started') return start(action.route, action.at);
+  if (action.type === 'started') {
+    return { ...start(action.route, action.at), isSimulated: action.isSimulated };
+  }
   if (action.type === 'ended' || !state) return undefined;
   switch (action.type) {
     case 'positioned':
       return position(state, action.fix, action.at);
     case 'signalLost':
       return { ...state, isSignalWeak: true };
+    case 'denied':
+      return { ...state, isDenied: true };
     case 'continued':
       return state.status === 'visiting' ? leaveStop(state, 'departed') : state;
     case 'skipped':
@@ -80,6 +89,7 @@ export function navigationReducer(
         ...start(action.route, action.at),
         passedStops: state.passedStops + state.stopIndex,
         fix: state.fix,
+        isSimulated: state.isSimulated,
         nextRequestAt: action.at + REROUTE_INTERVAL_MS,
       };
     case 'rerouteFailed':
@@ -101,6 +111,8 @@ const start = (route: RoutePlan, at: number): NavigationState => ({
   progress: 0,
   fix: undefined,
   isSignalWeak: false,
+  isSimulated: false,
+  isDenied: false,
   offRouteFixes: 0,
   pending: undefined,
   failedReason: undefined,

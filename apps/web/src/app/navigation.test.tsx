@@ -6,7 +6,19 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { RouteRequestSchema } from '@app/contracts';
 import type { Place, RoutePlan, RouteRequest } from '@app/contracts';
 
+import type * as MapModule from '../features/map/map-surface';
 import { App } from './app';
+
+const mapRenders = vi.hoisted(() => vi.fn());
+vi.mock('../features/map/map-surface', async (importOriginal) => {
+  const { MapSurface } = await importOriginal<typeof MapModule>();
+  return {
+    MapSurface: (props: Parameters<typeof MapSurface>[0]) => {
+      mapRenders();
+      return <MapSurface {...props} />;
+    },
+  };
+});
 
 const NOW = '2026-12-22T12:00:00.000Z';
 const START = { lat: 47.5615, lng: -52.7126 };
@@ -119,6 +131,14 @@ it('shows progress to the next stop, then continues after the visit', async () =
   await press('Done');
   expect(clearWatch).toHaveBeenCalledWith(7);
   expect(screen.getByRole('button', { name: 'Start navigation' })).toBeTruthy();
+});
+
+it('does not redraw the map component when the position changes', async () => {
+  await press('Start navigation');
+  await moveTo(47.5655);
+  const before = mapRenders.mock.calls.length;
+  for (const lat of [47.5665, 47.5675, 47.5685]) await moveTo(lat);
+  expect(mapRenders.mock.calls.length).toBe(before);
 });
 
 it('finds a new route from the current position after a wrong turn', async () => {

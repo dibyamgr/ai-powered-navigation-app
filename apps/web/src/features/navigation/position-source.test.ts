@@ -2,9 +2,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import type { RoutePlan } from '@app/contracts';
 
+import { metersBetween } from '../../lib/geo';
 import type { Fix } from './navigation-state';
 import { SimulatedDrive } from './position-source';
-import { createTrack, locate, metersBetween } from './track';
+import { createTrack, locate } from './track';
 
 const [from, to] = [
   { lat: 47.56, lng: -52.72 },

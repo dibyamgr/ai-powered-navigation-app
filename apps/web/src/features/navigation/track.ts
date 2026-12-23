@@ -1,6 +1,7 @@
 import type { LatLng, RoutePlan } from '@app/contracts';
 
-const METERS_PER_DEGREE = 111_320;
+import { bearingBetween, between, metersBetween, toMeters } from '../../lib/geo';
+
 /** How far a leg boundary may be moved to match the actual position of its stop. */
 const STOP_SEARCH_METERS = 300;
 
@@ -17,20 +18,6 @@ export interface TrackPosition {
   along: number;
   /** Distance between the position and the path. */
   offset: number;
-}
-
-/** Flat approximation, accurate to well under a metre at the distances compared here. */
-function toMeters(point: LatLng, origin: LatLng) {
-  const lngMeters = METERS_PER_DEGREE * Math.cos((origin.lat * Math.PI) / 180);
-  return {
-    x: (point.lng - origin.lng) * lngMeters,
-    y: (point.lat - origin.lat) * METERS_PER_DEGREE,
-  };
-}
-
-export function metersBetween(a: LatLng, b: LatLng): number {
-  const { x, y } = toMeters(b, a);
-  return Math.hypot(x, y);
 }
 
 export function createTrack({ path, legs, stops }: RoutePlan): Track {
@@ -91,31 +78,18 @@ export function locate(track: Track, point: LatLng, from: number, to: number): T
 }
 
 /** Point and direction of travel at a distance along the track. */
-export function pointAt(track: Track, along: number): { point: LatLng; bearing: number } {
-  const next = Math.max(
-    1,
-    track.distances.findIndex((distance, index) => index > 0 && distance >= along),
-  );
-  const start = track.path[next - 1] ?? { lat: 0, lng: 0 };
-  const end = track.path[next] ?? start;
-  const startsAt = track.distances[next - 1] ?? 0;
-  const length = (track.distances[next] ?? startsAt) - startsAt || 1;
+export function pointAt(track: Track, along: number) {
+  const found = track.distances.findIndex((distance, index) => index > 0 && distance >= along);
+  const nextVertex = found === -1 ? track.path.length - 1 : found;
+  const start = track.path[nextVertex - 1] ?? track.path[0] ?? { lat: 0, lng: 0 };
+  const end = track.path[nextVertex] ?? start;
+  const startsAt = track.distances[nextVertex - 1] ?? 0;
+  const length = (track.distances[nextVertex] ?? startsAt) - startsAt || 1;
   const share = Math.min(1, Math.max(0, (along - startsAt) / length));
-  const { x, y } = toMeters(end, start);
   return {
-    point: {
-      lat: start.lat + (end.lat - start.lat) * share,
-      lng: start.lng + (end.lng - start.lng) * share,
-    },
-    bearing: Math.atan2(x, y),
-  };
-}
-
-export function move(point: LatLng, bearing: number, meters: number): LatLng {
-  return {
-    lat: point.lat + (Math.cos(bearing) * meters) / METERS_PER_DEGREE,
-    lng:
-      point.lng +
-      (Math.sin(bearing) * meters) / (METERS_PER_DEGREE * Math.cos((point.lat * Math.PI) / 180)),
+    point: between(start, end, share),
+    bearing: bearingBetween(start, end),
+    /** Index of the first path point still ahead. */
+    nextVertex,
   };
 }

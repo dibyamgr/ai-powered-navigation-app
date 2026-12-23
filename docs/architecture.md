@@ -153,6 +153,16 @@ A new route is requested in these cases:
 
 Positions less accurate than 100 m are ignored. If a request fails, the old route stays in use and the request is repeated after 15 seconds. Between requests, arrival times are the provider's times scaled by the distance left. Positions come from either the device or a simulated drive, through the same interface.
 
+Three kinds of state are kept apart, so that smooth movement does not redraw the interface:
+
+| State              | Owner                                                    | Changes                  |
+| ------------------ | -------------------------------------------------------- | ------------------------ |
+| Received positions | `position-source.ts`                                     | About once a second      |
+| Trip progress      | `navigation-session.ts`, read by React through selectors | With each position       |
+| Vehicle and camera | `vehicle-motion.ts`, `follow-camera.ts`, outside React   | Every frame while moving |
+
+The vehicle glides between two received positions along the road and never ahead of the latest one. The map, markers and route lines are created once and then updated in place.
+
 ## Database
 
 ```mermaid
