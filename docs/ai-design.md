@@ -51,7 +51,7 @@ The orchestrator knows only the `ModelProvider` interface. A second implementati
 
 ## Prompt strategy
 
-The instructions are in [planner-prompt.ts](../apps/api/src/ai/prompts/planner-prompt.ts) and carry a version, now `planner-3`, that is recorded with every turn. They are kept short and state only what the model decides: how to search, when to ask, and how to read a deadline. Rules that must hold are enforced in code as well.
+The instructions are in [planner-prompt.ts](../apps/api/src/ai/prompts/planner-prompt.ts) and carry a version, now `planner-4`, that is recorded with every turn. They are kept short and state only what the model decides: how to search, when to ask, and how to read a deadline. Rules that must hold are enforced in code as well.
 
 Each model call contains:
 
@@ -65,15 +65,44 @@ Each model call contains:
 
 The definitions are in [planner-tools.ts](../apps/api/src/ai/tools/planner-tools.ts). Each is a Zod schema that is sent to OpenAI as a strict function schema and used again to check the arguments. Limits on length and range are checked only by the server, because strict schemas do not accept all of them.
 
-| Tool            | The model provides                                                      | The server does                                                                             |
-| --------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `search_places` | Search words, category, whether one particular place is meant           | Searches, keeps the results, and decides whether the user must choose                       |
-| `ask_user`      | A short question and its subject                                        | Replaces it with a list of real places if one is waiting for a choice                       |
-| `propose_trip`  | Place references in order, stated visit lengths, deadline, unmet wishes | Checks each reference, fills in visit lengths, calculates the route and checks the deadline |
+| Tool              | The model provides                                                      | The server does                                                                             |
+| ----------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `search_places`   | Search words, category, whether one particular place is meant           | Searches, keeps the results, and decides whether the user must choose                       |
+| `search_notes`    | The question as one sentence                                            | Finds the closest notes and withholds the text of outdated ones                             |
+| `answer_question` | A short answer and the notes it relies on                               | Checks sources and numbers, or replaces the answer with a fixed text                        |
+| `ask_user`        | A short question and its subject                                        | Replaces it with a list of real places if one is waiting for a choice                       |
+| `propose_trip`    | Place references in order, stated visit lengths, deadline, unmet wishes | Checks each reference, fills in visit lengths, calculates the route and checks the deadline |
 
 Routes and visit lengths are not separate tools. The server always needs both after a proposal, so asking the model to request them would only add slow steps. Saving is not a tool either, because it needs the user's decision.
 
 A place reaches the model as a reference, name, address, opening status and accessible parking status. It never receives coordinates or provider IDs, and it is never given a distance or time that it could repeat.
+
+## Local knowledge
+
+This is retrieval-augmented generation: the model answers from text that was looked up for the question, not from memory.
+
+```mermaid
+flowchart LR
+  q[Question] --> v1[Vector]
+  notes[(Reviewed notes)] --> v2[Vectors]
+  v1 --> cmp{Similar<br/>meaning?}
+  v2 --> cmp
+  cmp -->|closest four| age{Still fresh?}
+  age -->|yes: text| model[Model writes<br/>an answer]
+  age -->|no: title only| model
+  model --> check{Code checks sources<br/>and numbers}
+  check -->|evidence| answer[Answer with sources]
+  check -->|none or outdated| decline[Fixed text:<br/>will not guess]
+  check -->|invented| model
+```
+
+- **Search.** Question and notes become vectors with `text-embedding-3-small`. Of 14 test questions, 12 had the right note ranked first and all had it in the first three.
+- **Judgement.** Similar is not the same as relevant: notes about St. John's airport score high for a question about Halifax airport. The model decides whether a note fits and may cite none.
+- **Evidence.** Code refuses sources that were not found and numbers that are not in the cited notes. It cannot detect every wrong statement without a number, so the interface shows the passage.
+- **Age.** The text of an outdated note reaches neither the model nor the user. Signal Hill is a real example: its only access sheet dates from April 2024.
+- **Untrusted text.** Notes are data. A note with hidden instructions is tested in case E23.
+
+The notes are in [local-notes.ts](../apps/api/src/ai/retrieval/local-notes.ts), and the choice of method is in [ADR-0007](adr/0007-local-notes-retrieval.md).
 
 ## Voice
 
@@ -95,11 +124,12 @@ In a check with a synthetic voice, four spoken messages in a row planned, change
 | Whole turn                 | 10 seconds                        | Falls back to manual planning with the places already found  |
 | Model calls per turn       | 5                                 | Same                                                         |
 | Searches per turn          | 6                                 | Further searches are refused                                 |
+| Note searches per turn     | 2                                 | Further searches are refused                                 |
 | Failed searches per turn   | 2                                 | The first is reported to the model, the second ends the turn |
 | Attempts per model request | 2, for server errors and overload | Same as the whole turn                                       |
 | Conversation               | 8 messages, 30 minutes            | Older messages are dropped; a new conversation starts        |
 
-A refused tool call returns the reason to the model, which can correct itself in the next step. After a fallback the user's text stays in the box. Cases F01 to F06 in the [evaluation](evaluation.md) show each of these recoveries.
+A refused tool call returns the reason to the model, which can correct itself in the next step. After a fallback the user's text stays in the box. Cases F01 to F07 in the [evaluation](evaluation.md) show each of these recoveries.
 
 ## Quality, speed and cost
 
@@ -107,10 +137,10 @@ Measured with the live model and sample places on 2026-12-23; the method and all
 
 | Measure                                       | Result                                    |
 | --------------------------------------------- | ----------------------------------------- |
-| Runs that met the expected outcome            | 54 of 54                                  |
-| Time per turn: median, 95th percentile, worst | 2.8 s, 3.9 s, 4.1 s, without map requests |
-| Tokens per turn                               | 1,674 in, 111 out                         |
-| Cost per turn                                 | About $0.0022, without map requests       |
+| Runs that met the expected outcome            | 72 of 72                                  |
+| Time per turn: median, 95th percentile, worst | 3.0 s, 4.3 s, 5.1 s, without map requests |
+| Tokens per turn                               | 2,235 in, 105 out                         |
+| Cost per turn                                 | About $0.0028, without map requests       |
 
 Each turn writes one row to `evaluation_events`: prompt version, model, states, tool names, refused calls, tokens, time and outcome. It holds no message text, place or position.
 
@@ -135,4 +165,3 @@ None of the following exists in the application. Each would use the current orch
 | Arrival range      | A range around Google's time, built from the difference between its traffic models and from progress so far. It names the main cause of uncertainty. Without real history, any trained model would use a published simulated dataset and say so. | A narrow range suggests accuracy that was not measured               |
 | Disruptions        | A `DisruptionProvider` reports events with source and time. Code checks whether one touches the remaining route, calculates an alternative, and offers it with the time saved. Simulated events are labelled.                                    | Alerts that do not matter distract the driver                        |
 | Photos             | The API checks type and size, removes metadata, and asks a vision model for fixed fields with a confidence level. The user confirms the reading. The photo is not stored.                                                                        | A misread parking sign; map data and road rules always win           |
-| Local knowledge    | Reviewed notes in PostgreSQL full-text search. A `search_notes` tool returns passages with source and review date. The answer shows them, and says so when nothing matches or the note is too old.                                               | Notes become outdated; their text is untrusted, like place names     |

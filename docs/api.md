@@ -115,7 +115,7 @@ With Google Maps, each leg also has `maneuvers`: a direction, Google's instructi
 }
 ```
 
-The reply is one of three types. Two clinics match, so this one is a question:
+The reply is one of four types. Two clinics match, so this one is a question:
 
 ```jsonc
 {
@@ -141,6 +141,29 @@ Sending the answer with that `conversationId` and `chosenPlaceId` returns a prop
   "conversationId": "be20fcdc-9a74-468c-ab54-966a68c89c4d"
 }
 ```
+
+A question about parking or access returns an answer with its sources:
+
+```json
+{
+  "type": "answer",
+  "status": "answered",
+  "text": "No, on-street parking downtown is free all day Sunday.",
+  "notes": [
+    {
+      "title": "Paid street parking: hours and price",
+      "passage": "Paid on-street parking in St. John's is enforced Monday to Friday…",
+      "publisher": "City of St. John's",
+      "url": "https://stjohns.ca/resident-services/parking/paid-on-street-parking/",
+      "asOf": "2026-12-23"
+    }
+  ],
+  "simulated": false,
+  "conversationId": "be20fcdc-9a74-468c-ab54-966a68c89c4d"
+}
+```
+
+`status` is `noEvidence` when no note answers the question and `outdated` when the only one is too old. An outdated note has no `passage`.
 
 If the model or map service fails, or 10 seconds pass, the status is still 200 and `type` is `unavailable`, with a `text` to show and the `places` found so far.
 
