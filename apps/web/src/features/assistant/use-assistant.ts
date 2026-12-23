@@ -13,10 +13,11 @@ import type { DraftStop } from '../trip/draft-stops';
 interface Trip {
   start: StartPoint | undefined;
   stops: DraftStop[];
+  arriveBy: string | undefined;
   getNear: () => LatLng;
 }
 
-export function useAssistant({ start, stops, getNear }: Trip) {
+export function useAssistant({ start, stops, arriveBy, getNear }: Trip) {
   const [text, setText] = useState('');
   const [reply, setReply] = useState<PlannerReply>();
   const [conversationId, setConversationId] = useState<string>();
@@ -39,6 +40,8 @@ export function useAssistant({ start, stops, getNear }: Trip) {
       message,
       chosenPlaceId,
       conversationId,
+      arriveBy,
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       near: getNear(),
       origin: start && toRouteOrigin(start),
       stops: start

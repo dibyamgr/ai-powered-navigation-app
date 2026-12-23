@@ -3,6 +3,7 @@ import { TriangleAlert } from 'lucide-react';
 import { Button } from '../../components/button';
 import { formatDistance, formatDuration, formatTime } from '../../lib/format';
 import { GoogleAttribution } from '../places/place-search';
+import { DeadlineStatus } from '../trip/deadline-notice';
 import { stopColor } from '../trip/stop-colors';
 import { estimate } from './navigation-state';
 import type { NavigationState, RerouteReason, StopEstimate } from './navigation-state';
@@ -24,7 +25,7 @@ interface NavigationPanelProps {
 export function NavigationPanel({ session, onChangeTrip }: NavigationPanelProps) {
   const state = useNavigationState(session, (current) => current);
   if (!state) return null;
-  const { stops, legProgress, metersToStop } = estimate(state);
+  const { stops, legProgress, metersToStop, slackSeconds } = estimate(state);
   const [next, ...later] = stops;
   if (!next) return null;
   const { name, address } = next.stop.place;
@@ -87,6 +88,9 @@ export function NavigationPanel({ session, onChangeTrip }: NavigationPanelProps)
           </p>
         )}
 
+        {state.arriveBy && slackSeconds !== undefined && state.status !== 'arrived' && (
+          <DeadlineStatus slackSeconds={slackSeconds} at={state.arriveBy} />
+        )}
         {later.length > 0 && <LaterStops stops={later} />}
         {state.route.source === 'google' && <GoogleAttribution />}
       </div>

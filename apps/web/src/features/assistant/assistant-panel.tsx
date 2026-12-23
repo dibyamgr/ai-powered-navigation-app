@@ -8,6 +8,8 @@ import { Button } from '../../components/button';
 import { ErrorNotice } from '../../components/error-notice';
 import { formatDistance, formatDuration, formatTime } from '../../lib/format';
 import { GoogleAttribution } from '../places/place-search';
+import { DeadlineOptions, DeadlineStatus } from '../trip/deadline-notice';
+import type { TripRevision } from '../trip/deadline-notice';
 import { stopColor } from '../trip/stop-colors';
 import type { useAssistant } from './use-assistant';
 
@@ -18,6 +20,7 @@ interface AssistantPanelProps {
   hasStart: boolean;
   hasStops: boolean;
   onAccept: (route: RoutePlan) => void;
+  onRevise: (route: RoutePlan, revision: TripRevision) => void;
   onAddPlace: (place: Place) => void;
 }
 
@@ -26,6 +29,7 @@ export function AssistantPanel({
   hasStart,
   hasStops,
   onAccept,
+  onRevise,
   onAddPlace,
 }: AssistantPanelProps) {
   const inputId = useId();
@@ -72,7 +76,7 @@ export function AssistantPanel({
         <p id={`${inputId}-hint`} className="text-ink-soft mt-1.5 text-sm">
           {hasStops
             ? 'For example: add a pharmacy after the first stop.'
-            : 'For example: get gas, then go to the Avalon Mall.'}{' '}
+            : 'For example: get gas, then go to the Avalon Mall by 4:30.'}{' '}
           Your message and place names are processed by an AI service.
         </p>
       </form>
@@ -98,6 +102,7 @@ export function AssistantPanel({
             onSend={send}
             onDismiss={assistant.dismiss}
             onAccept={onAccept}
+            onRevise={onRevise}
             onAddPlace={onAddPlace}
           />
         </motion.div>
@@ -112,10 +117,11 @@ interface ReplyProps {
   onSend: (message: string, chosenPlaceId?: string) => void;
   onDismiss: () => void;
   onAccept: (route: RoutePlan) => void;
+  onRevise: (route: RoutePlan, revision: TripRevision) => void;
   onAddPlace: (place: Place) => void;
 }
 
-function Reply({ reply, hasStart, onSend, onDismiss, onAccept, onAddPlace }: ReplyProps) {
+function Reply({ reply, hasStart, onSend, onDismiss, onAccept, onRevise, onAddPlace }: ReplyProps) {
   switch (reply.type) {
     case 'question':
       return (
@@ -148,6 +154,7 @@ function Reply({ reply, hasStart, onSend, onDismiss, onAccept, onAddPlace }: Rep
           unsupported={reply.unsupported}
           isSimulated={reply.simulated}
           onAccept={onAccept}
+          onRevise={onRevise}
           onDismiss={onDismiss}
         />
       );
@@ -201,10 +208,18 @@ interface ProposalProps {
   unsupported: string[];
   isSimulated: boolean;
   onAccept: (route: RoutePlan) => void;
+  onRevise: (route: RoutePlan, revision: TripRevision) => void;
   onDismiss: () => void;
 }
 
-function Proposal({ route, unsupported, isSimulated, onAccept, onDismiss }: ProposalProps) {
+function Proposal({
+  route,
+  unsupported,
+  isSimulated,
+  onAccept,
+  onRevise,
+  onDismiss,
+}: ProposalProps) {
   const arriveAt = route.legs.at(-1)?.arriveAt;
   return (
     <div role="group" aria-label="Suggested trip" className="bg-mist space-y-3 rounded-xl p-4">
@@ -234,6 +249,13 @@ function Proposal({ route, unsupported, isSimulated, onAccept, onDismiss }: Prop
         ))}
       </ol>
       {route.source === 'google' && <GoogleAttribution />}
+      {route.deadline && <DeadlineStatus {...route.deadline} />}
+      <DeadlineOptions
+        route={route}
+        onRevise={(revision) => {
+          onRevise(route, revision);
+        }}
+      />
       {unsupported.length > 0 && (
         <div className="border-alert border-l-4 pl-3 text-sm">
           <p className="font-semibold">Not taken into account</p>

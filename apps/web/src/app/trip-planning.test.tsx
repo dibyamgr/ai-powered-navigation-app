@@ -29,7 +29,7 @@ const find = (id: string) => {
   if (!found) throw new Error(`Unknown place ${id}`);
   return found;
 };
-const planFor = ({ origin, stops }: RouteRequest): RoutePlan => ({
+const planFor = ({ origin, stops, arriveBy }: RouteRequest): RoutePlan => ({
   source: 'fake',
   origin:
     origin.source === 'place'
@@ -42,6 +42,17 @@ const planFor = ({ origin, stops }: RouteRequest): RoutePlan => ({
   distanceMeters: 2500 * stops.length,
   travelSeconds: 300 * stops.length,
   totalSeconds: 300 * stops.length,
+  // A trip with more than one stop is late, and leaving out the first one helps.
+  ...(arriveBy && {
+    deadline:
+      stops.length > 1
+        ? {
+            at: arriveBy,
+            slackSeconds: -720,
+            alternatives: [{ removeStops: [0], arriveAt: NOW, slackSeconds: 300 }],
+          }
+        : { at: arriveBy, slackSeconds: 300, alternatives: [] },
+  }),
 });
 
 interface Call {
@@ -74,13 +85,14 @@ function respond({ method, path, body }: Call): Response {
     case 'POST /api/routes':
       return Response.json(planFor(RouteRequestSchema.parse(body)));
     case 'POST /api/planner': {
-      const { origin } = PlannerRequestSchema.parse(body);
+      const { origin, arriveBy } = PlannerRequestSchema.parse(body);
       const reply = plannerReplies.shift();
       if (!reply) throw new Error('No planner reply left');
       return Response.json(
         reply({
           origin: origin ?? { source: 'place', placeId: CLINIC.placeId },
           stops: [{ placeId: FUEL.placeId, category: 'fuel', durationMinutes: 0 }],
+          arriveBy,
         }),
       );
     }
@@ -130,6 +142,7 @@ beforeEach(() => {
   failureCode = 'PROVIDER_UNAVAILABLE';
   plannerReplies = [];
   hasSavedTrip = false;
+  Element.prototype.scrollIntoView = vi.fn();
   savedOrigin = { source: 'device', location: { lat: 47.5, lng: -52.7 } };
   vi.stubGlobal('fetch', (path: string, init: RequestInit) => {
     const call = {
@@ -193,6 +206,55 @@ describe('planning a trip', () => {
     expect(callsTo('POST', '/api/routes')[0]?.body).toMatchObject({
       origin: { source: 'place', placeId: CLINIC.placeId },
     });
+  });
+});
+
+describe('an arrival deadline', () => {
+  const setDeadline = async () => {
+    await userEvent.type(screen.getByLabelText('Arrive by'), '16:30');
+    await press('Show route');
+    await screen.findByText(/12 min late for/);
+  };
+  const lastRequest = () => RouteRequestSchema.parse(callsTo('POST', '/api/routes').at(-1)?.body);
+
+  it('offers a change that meets it, applied only when chosen', async () => {
+    await planTrip();
+    await setDeadline();
+    const { arriveBy } = lastRequest();
+    expect(new Date(arriveBy ?? '').getHours()).toBe(16);
+    expect(screen.getByRole('list', { name: 'Stops' }).textContent).toContain('Harbour Fuel');
+
+    await press(/^Leave out Harbour Fuel/);
+    expect(await screen.findByText(/^On time for/)).toBeTruthy();
+    expect(lastRequest()).toMatchObject({ arriveBy, stops: [{ placeId: CLINIC.placeId }] });
+    expect(screen.getByRole('list', { name: 'Stops' }).textContent).not.toContain('Harbour Fuel');
+  });
+
+  it('can be moved later instead, keeping every stop', async () => {
+    await planTrip();
+    await setDeadline();
+    await press(/^Arrive by .* instead/);
+    await screen.findByText(/12 min late for/);
+    expect(lastRequest()).toMatchObject({ arriveBy: '2026-12-22T12:05:00.000Z' });
+    expect(lastRequest().stops).toHaveLength(2);
+  });
+
+  it('is sent to the assistant and kept when its proposal is accepted', async () => {
+    await planTrip();
+    await setDeadline();
+    plannerReplies = [
+      (request) => ({
+        type: 'proposal',
+        conversationId: TRIP_ID,
+        route: planFor(request),
+        unsupported: [],
+        simulated: false,
+      }),
+    ];
+    await userEvent.type(screen.getByLabelText('What should change?'), 'skip the clinic{Enter}');
+    await press('Use this trip');
+    expect(screen.getByLabelText<HTMLInputElement>('Arrive by').value).toBe('16:30');
+    expect(screen.getByText(/^On time for/)).toBeTruthy();
   });
 });
 
