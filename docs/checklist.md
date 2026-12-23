@@ -53,10 +53,10 @@ Single source of progress. A box is ticked only when the work is merged and its 
 
 ## M6 Evaluation and hardening
 
-- [ ] Evaluation runner, 10+ cases, metrics report (FR-EVL-01..02)
-- [ ] CI regression subset with fake model (FR-EVL-03)
-- [ ] Redacted traces, rate limits, retention cleanup (FR-EVL-04, NFR-SEC-04, NFR-PRIV-02)
-- [ ] Playwright journeys and accessibility checks (NFR-A11Y-01, NFR-UX-01)
+- [x] Evaluation runner, 10+ cases, metrics report (FR-EVL-01..02)
+- [x] CI regression subset with fake model (FR-EVL-03)
+- [x] Redacted traces, rate limits, retention cleanup (FR-EVL-04, NFR-SEC-04, NFR-PRIV-02)
+- [x] Playwright journeys and accessibility checks (NFR-A11Y-01, NFR-UX-01)
 
 ## M7 Retrieval and image understanding
 
