@@ -9,12 +9,12 @@ flowchart LR
   user([Traveller])
   app[Navigation platform]
   gmaps[Google Maps Platform]
-  claude[Anthropic API]
+  openai[OpenAI API]
 
   user -->|HTTPS| app
   app -->|Maps JavaScript API, browser| gmaps
   app -->|Places and Routes, server, when configured| gmaps
-  app -.->|Messages API, server| claude
+  app -.->|Responses API, server| openai
 ```
 
 ## Containers
@@ -32,7 +32,7 @@ flowchart TB
     db[(PostgreSQL)]
   end
   maps[Google Maps Platform]
-  model[Anthropic API]
+  model[OpenAI API]
 
   geo -->|position, after permission| web
   web -->|REST and JSON, session cookie| proxy --> api
