@@ -51,7 +51,7 @@ The orchestrator knows only the `ModelProvider` interface. A second implementati
 
 ## Prompt strategy
 
-The instructions are in [planner-prompt.ts](../apps/api/src/ai/prompts/planner-prompt.ts) and carry a version, now `planner-4`, that is recorded with every turn. They are kept short and state only what the model decides: how to search, when to ask, and how to read a deadline. Rules that must hold are enforced in code as well.
+The instructions are in [planner-prompt.ts](../apps/api/src/ai/prompts/planner-prompt.ts) and carry a version, now `planner-5`, that is recorded with every turn. They are kept short and state only what the model decides: how to search, when to ask, and how to read a deadline. Rules that must hold are enforced in code as well.
 
 Each model call contains:
 
@@ -65,17 +65,21 @@ Each model call contains:
 
 The definitions are in [planner-tools.ts](../apps/api/src/ai/schemas/planner-tools.ts). Each is a Zod schema that is sent to OpenAI as a strict function schema and used again to check the arguments. Limits on length and range are checked only by the server, because strict schemas do not accept all of them.
 
-| Tool              | The model provides                                                      | The server does                                                                             |
-| ----------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `search_places`   | Search words, category, whether one particular place is meant           | Searches, keeps the results, and decides whether the user must choose                       |
-| `search_notes`    | The question as one sentence                                            | Finds the closest notes and withholds the text of outdated ones                             |
-| `answer_question` | A short answer and the notes it relies on                               | Checks sources and numbers, or replaces the answer with a fixed text                        |
-| `ask_user`        | A short question and its subject                                        | Replaces it with a list of real places if one is waiting for a choice                       |
-| `propose_trip`    | Place references in order, stated visit lengths, deadline, unmet wishes | Checks each reference, fills in visit lengths, calculates the route and checks the deadline |
+| Tool              | The model provides                                                                     | The server does                                                                             |
+| ----------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `search_places`   | Search words, category, whether one particular place is meant                          | Searches, keeps the results, and decides whether the user must choose                       |
+| `search_notes`    | The question as one sentence                                                           | Finds the closest notes and withholds the text of outdated ones                             |
+| `answer_question` | A short answer and the notes it relies on                                              | Checks sources and numbers, or replaces the answer with a fixed text                        |
+| `ask_user`        | A short question and its subject                                                       | Replaces it with a list of real places if one is waiting for a choice                       |
+| `propose_trip`    | Place references in order, stated visit lengths, deadline, way to travel, unmet wishes | Checks each reference, fills in visit lengths, calculates the route and checks the deadline |
 
 Routes and visit lengths are not separate tools. The server always needs both after a proposal, so asking the model to request them would only add slow steps. Saving is not a tool either, because it needs the user's decision.
 
 A place reaches the model as a reference, name, address, opening status and accessible parking status. It never receives coordinates or provider IDs, and it is never given a distance or time that it could repeat.
+
+The model may state how to travel only if the message says so. Otherwise the server keeps the way chosen on the screen.
+
+The character in the interface, Pip, is not a second model. Its messages are fixed sentences chosen by code from the state of the trip ([companion-message.ts](../apps/web/src/features/companion/companion-message.ts)).
 
 ## Local knowledge
 
@@ -133,14 +137,14 @@ A refused tool call returns the reason to the model, which can correct itself in
 
 ## Quality, speed and cost
 
-Measured with the live model and sample places on 2026-12-23; the method and all cases are in [Evaluation](evaluation.md).
+Measured with the live model and sample places on 2026-12-24; the method and all cases are in [Evaluation](evaluation.md).
 
 | Measure                                       | Result                                    |
 | --------------------------------------------- | ----------------------------------------- |
-| Runs that met the expected outcome            | 72 of 72                                  |
-| Time per turn: median, 95th percentile, worst | 3.0 s, 4.3 s, 5.1 s, without map requests |
-| Tokens per turn                               | 2,235 in, 105 out                         |
-| Cost per turn                                 | About $0.0028, without map requests       |
+| Runs that met the expected outcome            | 78 of 78                                  |
+| Time per turn: median, 95th percentile, worst | 2.9 s, 3.8 s, 4.7 s, without map requests |
+| Tokens per turn                               | 2,339 in, 107 out                         |
+| Cost per turn                                 | About $0.0029, without map requests       |
 
 Each turn writes one row to `evaluation_events`: prompt version, model, states, tool names, refused calls, tokens, time and outcome. It holds no message text, place or position.
 

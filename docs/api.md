@@ -12,8 +12,9 @@ Anyone holding the cookie is treated as that visitor; there is no way to recover
 | ----------------------------------- | ---------- | ------------------------------------- |
 | `POST /api/session`                 | 201 or 200 | 120, shared by all endpoints          |
 | `DELETE /api/session`               | 204        |                                       |
-| `POST /api/places/search`           | 200        | 40, shared with routes                |
-| `POST /api/routes`                  | 200        | 40, shared with places                |
+| `POST /api/places/search`           | 200        | 40, shared by places and routes       |
+| `POST /api/places/lookup`           | 200        | 40, shared by places and routes       |
+| `POST /api/routes`                  | 200        | 40, shared by places and routes       |
 | `POST /api/planner`                 | 200        | 10                                    |
 | `POST /api/speech`                  | 200        | 10                                    |
 | `GET /api/trips`                    | 200        |                                       |
@@ -59,9 +60,11 @@ Anyone holding the cookie is treated as that visitor; there is no way to recover
 
 `openNow` and `accessibleParking` are `yes`, `no` or `unknown`. `source` is `google` or `fake`.
 
+`POST /api/places/lookup` takes `{ "placeId": "fake:driftwood-coffee" }` and returns that one place, or 404 `PLACE_NOT_FOUND`.
+
 ## Routes
 
-`POST /api/routes`. Stops are in travel order and the last one is the destination. `origin.source` is `device` or `manual` with a `location`, or `place` with a `placeId`. `arriveBy` is optional.
+`POST /api/routes`. Stops are in travel order and the last one is the destination. `origin.source` is `device` or `manual` with a `location`, or `place` with a `placeId`. `mode` is `drive` (the default), `walk` or `transit`. `arriveBy` is optional.
 
 ```json
 {
@@ -79,6 +82,7 @@ This deadline had already passed, so the reply says how late the trip is and wha
 ```jsonc
 {
   "source": "fake",
+  "mode": "drive",
   "origin": { "location": { "lat": 47.5615, "lng": -52.7126 } },
   "stops": […],
   "path": [{ "lat": 47.5615, "lng": -52.7126 }, …],
@@ -102,9 +106,30 @@ This deadline had already passed, so the reply says how late the trip is and wha
 
 With Google Maps, each leg also has `maneuvers`: a direction, Google's instruction and its distance from the start of the leg.
 
+By bus, each leg has `segments` in travel order. This is part of a real reply:
+
+```json
+[
+  { "kind": "walk", "seconds": 45, "distanceMeters": 62 },
+  { "kind": "wait", "seconds": 556 },
+  {
+    "kind": "ride",
+    "seconds": 1623,
+    "distanceMeters": 7470,
+    "line": "10",
+    "towards": "Mun Centre - Avalon Mall - Kelsey Drive",
+    "from": "Gower St before Church Hill",
+    "to": "Avalon Mall",
+    "departAt": "2026-12-29T15:12:57.000Z",
+    "arriveAt": "2026-12-29T15:40:00.000Z"
+  },
+  { "kind": "walk", "seconds": 492, "distanceMeters": 619 }
+]
+```
+
 ## Planner
 
-`POST /api/planner`. `stops` holds the trip on screen, so that a message can change it. `origin`, `near`, `arriveBy`, `conversationId` and `chosenPlaceId` are optional.
+`POST /api/planner`. `stops` holds the trip on screen, so that a message can change it. `origin`, `near`, `mode`, `arriveBy`, `conversationId` and `chosenPlaceId` are optional.
 
 ```json
 {
@@ -179,7 +204,7 @@ If the model or map service fails, or 10 seconds pass, the status is still 200 a
 
 ## Trips
 
-`POST /api/trips` needs an `Idempotency-Key` header holding a UUID. The body is a route request without `arriveBy`, plus a `title`.
+`POST /api/trips` needs an `Idempotency-Key` header holding a UUID. The body is a route request, including `mode`, without `arriveBy`, plus a `title`.
 
 ```json
 {
@@ -207,14 +232,15 @@ Repeating the request with the same key returns the same trip with status 200. T
 }
 ```
 
-| Status | Code                                 | Meaning                                                  |
-| ------ | ------------------------------------ | -------------------------------------------------------- |
-| 400    | `VALIDATION_FAILED`                  | The request does not match the schema                    |
-| 401    | `UNAUTHENTICATED`                    | No valid session                                         |
-| 403    | `FORBIDDEN`                          | The request came from an unlisted origin                 |
-| 404    | `NOT_FOUND`                          | Unknown address, or a trip that is not the caller's      |
-| 409    | `CONFLICT`                           | An idempotency key was reused for a different request    |
-| 422    | `PLACE_NOT_FOUND`, `ROUTE_NOT_FOUND` | A place no longer exists, or no road connects the places |
-| 429    | `RATE_LIMITED`                       | Too many requests                                        |
-| 500    | `INTERNAL`                           | Unexpected error; `requestId` finds it in the logs       |
-| 503    | `PROVIDER_UNAVAILABLE`               | The map or speech service did not answer                 |
+| Status   | Code                   | Meaning                                               |
+| -------- | ---------------------- | ----------------------------------------------------- |
+| 400      | `VALIDATION_FAILED`    | The request does not match the schema                 |
+| 401      | `UNAUTHENTICATED`      | No valid session                                      |
+| 403      | `FORBIDDEN`            | The request came from an unlisted origin              |
+| 404      | `NOT_FOUND`            | Unknown address, or a trip that is not the caller's   |
+| 409      | `CONFLICT`             | An idempotency key was reused for a different request |
+| 404, 422 | `PLACE_NOT_FOUND`      | A tapped place, or a place in a route, does not exist |
+| 422      | `ROUTE_NOT_FOUND`      | No way was found between the places                   |
+| 429      | `RATE_LIMITED`         | Too many requests                                     |
+| 500      | `INTERNAL`             | Unexpected error; `requestId` finds it in the logs    |
+| 503      | `PROVIDER_UNAVAILABLE` | The map or speech service did not answer              |

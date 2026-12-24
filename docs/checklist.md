@@ -69,6 +69,8 @@ Single source of progress. A box is ticked only when the work is merged and its 
 - [x] Redesigned interface: plan, preview and navigate stages with one visual system
 - [x] Turn instructions from provider data (FR-NAV-05)
 - [x] Route preview with play, pause and seek (FR-NAV-06)
+- [x] Travel by car, on foot or by bus (FR-RTE-05); places can be tapped on the map (FR-RTE-06)
+- [x] Traveller avatars, animated guide, coloured legs, moving car, bus and walker
 - [ ] 3D route view with reduced-motion and 2D fallback (NFR-A11Y-02)
 
 ## M9 Deployment and documentation
