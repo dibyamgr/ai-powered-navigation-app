@@ -32,6 +32,7 @@ const propose = (refs: string[], options: object = {}): [string, object] => [
   {
     startRef: null,
     stops: refs.map((placeRef) => ({ placeRef, durationMinutes: null })),
+    travelMode: null,
     arriveByTime: null,
     arriveWithinMinutes: null,
     dropDeadline: false,
@@ -65,6 +66,16 @@ beforeEach(async () => {
 afterAll(api.close);
 
 describe('planning from a request', () => {
+  it('travels as asked, and otherwise as the user already does', async () => {
+    const modeOf = async (travelMode: string | null) => {
+      const { app } = scripted([[search('Spruce Library')], [propose(['p1'], { travelMode })]]);
+      const reply = await ask(app, { message: 'Go to Spruce Library', mode: 'walk' });
+      return reply.type === 'proposal' ? reply.route.mode : reply;
+    };
+    expect(await modeOf('transit')).toBe('transit');
+    expect(await modeOf(null)).toBe('walk');
+  });
+
   it('searches, then proposes a route calculated by the server', async () => {
     const { app } = scripted([
       [anyFuel, search('Spruce Library')],
@@ -403,6 +414,7 @@ describe('access and records', () => {
         toolCalls: ['search_places', 'propose_trip'],
       },
     });
-    expect(JSON.stringify(event) + api.logs()).not.toMatch(/Spruce|47\.\d/);
+    // The longitude, because a latitude of 47 also looks like the seconds of a timestamp.
+    expect(JSON.stringify(event) + api.logs()).not.toMatch(/Spruce|"lat"|-52\.\d/);
   });
 });

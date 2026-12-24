@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { MAX_STOPS, StopCategorySchema } from '@app/contracts';
+import { MAX_STOPS, StopCategorySchema, TravelModeSchema } from '@app/contracts';
 
 import type { ToolCall, ToolDefinition } from '../ports/model-provider';
 
@@ -78,6 +78,9 @@ const TOOLS = {
         .min(1)
         .max(MAX_STOPS + 1)
         .describe('Every stop in travel order; the last one is the destination'),
+      travelMode: TravelModeSchema.nullable().describe(
+        'Only when the user said how they want to travel; "transit" means by bus. Otherwise null',
+      ),
       arriveByTime: z
         .string()
         .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'must be HH:MM in 24-hour form')
