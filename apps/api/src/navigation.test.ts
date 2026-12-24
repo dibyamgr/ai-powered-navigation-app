@@ -1,8 +1,9 @@
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   ApiErrorSchema,
+  PlaceSchema,
   PlaceSearchResultSchema,
   RoutePlanSchema,
   SavedTripSchema,
@@ -26,7 +27,7 @@ const route = {
     { placeId: 'fake:north-clinic', category: 'other', durationMinutes: 0 },
   ],
 };
-const trip = { title: 'Clinic visit', ...route };
+const trip = { title: 'Clinic visit', ...route, mode: 'transit' };
 const errorCode = (body: unknown) => ApiErrorSchema.parse(body).error.code;
 
 let cookie: string;
@@ -48,6 +49,7 @@ afterAll(api.close);
 
 it.each([
   ['post', '/api/places/search'],
+  ['post', '/api/places/lookup'],
   ['post', '/api/routes'],
   ['post', '/api/trips'],
   ['get', '/api/trips'],
@@ -79,6 +81,15 @@ describe('place search', () => {
   });
 });
 
+describe('place lookup', () => {
+  it('returns one place by its ID, or says that it is unknown', async () => {
+    const found = await post('/api/places/lookup', { placeId: 'fake:harbour-fuel' }).expect(200);
+    expect(PlaceSchema.parse(found.body).name).toBe('Harbour Fuel');
+    const missing = await post('/api/places/lookup', { placeId: 'invented' }).expect(404);
+    expect(errorCode(missing.body)).toBe('PLACE_NOT_FOUND');
+  });
+});
+
 describe('routes', () => {
   it('returns one timed leg per stop with totals that include visits', async () => {
     const response = await post('/api/routes', route).expect(200);
@@ -90,6 +101,30 @@ describe('routes', () => {
       new Date(Date.parse(plan.departAt) + plan.totalSeconds * 1000).toISOString(),
     );
     expect(plan.source).toBe('fake');
+  });
+
+  it('drives unless told otherwise, and takes longer on foot', async () => {
+    const plan = async (body: object) =>
+      RoutePlanSchema.parse((await post('/api/routes', body).expect(200)).body);
+    const [drive, walk] = [await plan(route), await plan({ ...route, mode: 'walk' })];
+    expect([drive.mode, walk.mode]).toEqual(['drive', 'walk']);
+    expect(walk.travelSeconds).toBeGreaterThan(drive.travelSeconds * 5);
+  });
+
+  it('looks for each bus once the visit before it has ended', async () => {
+    const maps = new FakeMappingProvider();
+    const compute = vi.spyOn(maps, 'computeRoute');
+    const body = { ...route, mode: 'transit' };
+    const response = await post('/api/routes', body, buildApp({}, maps)).expect(200);
+    const plan = RoutePlanSchema.parse(response.body);
+
+    expect(compute.mock.calls.map(([points]) => points.length)).toEqual([2, 2]);
+    const secondDeparture = compute.mock.calls[1]?.[1].departAt.getTime() ?? 0;
+    expect(secondDeparture).toBe(Date.parse(plan.legs[0]?.arriveAt ?? '') + 5 * 60_000);
+    for (const leg of plan.legs) {
+      const seconds = leg.segments?.reduce((total, segment) => total + segment.seconds, 0);
+      expect(seconds).toBe(leg.travelSeconds);
+    }
   });
 
   it('starts from a searched place', async () => {
@@ -123,7 +158,11 @@ describe('saved trips', () => {
     expect(await list()).toMatchObject([{ id, title: 'Clinic visit', stopCount: 2 }]);
 
     const response = await request(buildApp()).get(`/api/trips/${id}`).set('Cookie', cookie);
-    expect(SavedTripSchema.parse(response.body)).toMatchObject({ id, source: 'fake', route });
+    expect(SavedTripSchema.parse(response.body)).toMatchObject({
+      id,
+      source: 'fake',
+      route: { ...route, mode: 'transit' },
+    });
   });
 
   it('keeps a searched start as a place reference', async () => {

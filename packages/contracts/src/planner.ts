@@ -26,6 +26,7 @@ export const PlannerRequestSchema = z.object({
   /** Stops currently shown to the user, so that "add a pharmacy" edits them. */
   stops: z.array(RouteStopSchema).max(MAX_STOPS + 1),
   arriveBy: RouteRequestSchema.shape.arriveBy,
+  mode: RouteRequestSchema.shape.mode,
   /** Needed to understand times such as "by 4:30". */
   timeZone: z.string().max(64).refine(isTimeZone, 'Unknown time zone'),
 });

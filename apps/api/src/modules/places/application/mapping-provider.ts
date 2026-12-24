@@ -1,4 +1,11 @@
-import type { DataSource, LatLng, Maneuver, Place } from '@app/contracts';
+import type {
+  DataSource,
+  LatLng,
+  Maneuver,
+  Place,
+  TransitSegment,
+  TravelMode,
+} from '@app/contracts';
 
 import { AppError } from '../../../platform/http/errors';
 
@@ -6,6 +13,7 @@ export interface ComputedLeg {
   distanceMeters: number;
   travelSeconds: number;
   maneuvers?: Maneuver[];
+  segments?: TransitSegment[];
 }
 
 export interface ComputedRoute {
@@ -14,14 +22,22 @@ export interface ComputedRoute {
   path: LatLng[];
 }
 
+export interface TravelOptions {
+  mode: TravelMode;
+  departAt: Date;
+}
+
 /** The only source of places, coordinates, distances and travel times. */
 export interface MappingProvider {
   readonly source: DataSource;
   searchPlaces(query: string, near?: LatLng): Promise<Place[]>;
   /** Resolves to undefined when the provider does not know the ID. */
   findPlace(placeId: string): Promise<Place | undefined>;
-  /** Resolves to undefined when no drivable route connects the points. */
-  computeRoute(points: LatLng[]): Promise<ComputedRoute | undefined>;
+  /**
+   * Resolves to undefined when no route connects the points in this mode. A bus route connects
+   * exactly two points, because the next departure depends on the visit in between.
+   */
+  computeRoute(points: LatLng[], options: TravelOptions): Promise<ComputedRoute | undefined>;
 }
 
 /** The provider could not be reached or gave an unusable reply. */
