@@ -10,6 +10,7 @@ import { useVoice } from './use-voice';
 const NOW = '2026-12-22T12:00:00.000Z';
 const route: RoutePlan = {
   source: 'fake',
+  mode: 'drive',
   origin: { location: { lat: 47, lng: -52 } },
   stops: [],
   legs: [],

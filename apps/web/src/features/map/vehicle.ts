@@ -1,9 +1,13 @@
 import type { LatLng } from '@app/contracts';
 
+/** What the marker shows. A bus trip changes between walking and riding. */
+export type Mover = 'car' | 'bus' | 'walker';
+
 export interface VehiclePose {
   location: LatLng;
   /** Degrees clockwise from north. */
   heading: number;
+  mover: Mover;
   /** Absent while the vehicle is away from the route. */
   onPath: { path: LatLng[]; nextVertex: number } | undefined;
 }

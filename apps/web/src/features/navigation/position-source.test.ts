@@ -13,6 +13,7 @@ const [from, to] = [
 ];
 const route: RoutePlan = {
   source: 'fake',
+  mode: 'drive',
   origin: { location: from },
   stops: [],
   legs: [],

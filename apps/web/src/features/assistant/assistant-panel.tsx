@@ -1,13 +1,19 @@
-import { Send, Sparkles } from 'lucide-react';
-import { motion } from 'motion/react';
-import { useId } from 'react';
+import { Send } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { useId, useState } from 'react';
 
 import type { Place, PlannerReply, RoutePlan } from '@app/contracts';
 
 import { Button } from '../../components/button';
 import { ErrorNotice } from '../../components/error-notice';
 import { formatDistance, formatDuration, formatTime } from '../../lib/format';
-import { GoogleAttribution } from '../places/place-search';
+import { COMPANION_NAME, companionMessage, daypartAt } from '../companion/companion-message';
+import { HarbourScene } from '../companion/harbour-scene';
+import { Puffin } from '../companion/puffin';
+import { GoogleAttribution } from '../places/place-facts';
+import { Avatar } from '../traveller/avatar';
+import { TravellerPicker } from '../traveller/traveller-picker';
+import type { useTraveller } from '../traveller/use-traveller';
 import { DeadlineOptions, DeadlineStatus } from '../trip/deadline-notice';
 import type { TripRevision } from '../trip/deadline-notice';
 import { StopNumber } from '../trip/stop-number';
@@ -25,8 +31,11 @@ const EXAMPLES = [
 
 interface AssistantPanelProps {
   assistant: ReturnType<typeof useAssistant>;
+  people: ReturnType<typeof useTraveller>;
   hasStart: boolean;
-  hasStops: boolean;
+  stopCount: number;
+  /** The calculated route of the trip on screen. */
+  route: RoutePlan | undefined;
   onAccept: (route: RoutePlan) => void;
   onRevise: (route: RoutePlan, revision: TripRevision) => void;
   onAddPlace: (place: Place) => void;
@@ -34,8 +43,10 @@ interface AssistantPanelProps {
 
 export function AssistantPanel({
   assistant,
+  people,
   hasStart,
-  hasStops,
+  stopCount,
+  route,
   onAccept,
   onRevise,
   onAddPlace,
@@ -43,15 +54,63 @@ export function AssistantPanel({
   const inputId = useId();
   const { text, setText, send, reply, isPending, error } = assistant;
   const voice = useVoice({ assistant, onAccept });
+  const { traveller, update } = people;
+  const [isChoosingAvatar, setIsChoosingAvatar] = useState(false);
+  const hasStops = stopCount > 0;
+  const now = new Date();
+  const message = companionMessage({
+    name: traveller.name.trim(),
+    now,
+    isListening: voice.status === 'listening',
+    isThinking: isPending || voice.status === 'transcribing',
+    reply: reply?.type,
+    hasStart,
+    stopCount,
+    route,
+  });
 
   return (
     <section aria-label="Trip assistant" className="space-y-4">
-      <h2 className="flex items-center gap-2.5 text-xl font-bold tracking-tight">
-        <span className="bg-ai-soft text-ai grid size-9 place-items-center rounded-full">
-          <Sparkles aria-hidden size={18} />
-        </span>
-        Plan your trip with AI
-      </h2>
+      <h2 className="sr-only">Plan your trip with AI</h2>
+      <div className="relative -mx-5 -mt-5 flex h-40 items-end overflow-hidden md:rounded-t-3xl">
+        <HarbourScene daypart={daypartAt(now)} />
+        <Puffin mood={message.mood} className="relative z-10 mb-1 ml-3 h-28 w-26 shrink-0" />
+        <div className="relative z-10 mr-14 mb-8 min-w-0 flex-1">
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={message.text}
+              initial={{ opacity: 0, scale: 0.9, y: 6 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              transition={{ duration: 0.18 }}
+              className="shadow-panel relative origin-bottom-left rounded-2xl rounded-bl-sm bg-white px-4 py-3"
+            >
+              <p className="text-ai text-xs font-bold">{COMPANION_NAME}</p>
+              <p className="text-[1.0625rem] leading-snug font-bold">{message.text}</p>
+            </motion.div>
+          </AnimatePresence>
+        </div>
+        <button
+          type="button"
+          aria-label="Choose your avatar"
+          aria-expanded={isChoosingAvatar}
+          onClick={() => {
+            setIsChoosingAvatar((isOpen) => !isOpen);
+          }}
+          className="shadow-panel absolute top-2 right-3 z-20 rounded-full bg-white p-0.5 transition hover:scale-110 hover:rotate-6"
+        >
+          <Avatar id={traveller.avatar} size={40} />
+        </button>
+      </div>
+      {isChoosingAvatar && (
+        <TravellerPicker
+          traveller={traveller}
+          onChange={update}
+          onClose={() => {
+            setIsChoosingAvatar(false);
+          }}
+        />
+      )}
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -102,7 +161,7 @@ export function AssistantPanel({
                   onClick={() => {
                     setText(example);
                   }}
-                  className="bg-ai-soft text-ai hover:bg-ai/20 min-h-9 rounded-full px-3.5 text-sm font-semibold transition-colors"
+                  className="bg-ai-soft text-ai hover:bg-ai min-h-9 rounded-full px-3.5 text-sm font-semibold transition hover:-translate-y-0.5 hover:text-white hover:shadow-md"
                 >
                   {example}
                 </button>
@@ -115,7 +174,8 @@ export function AssistantPanel({
       <VoiceStatus voice={voice} />
       <div role="status">
         {isPending && (
-          <p className="text-ai animate-pulse text-sm font-semibold motion-reduce:animate-none">
+          <p className="text-ai flex items-center gap-2 text-sm font-semibold">
+            <TypingDots />
             Working on it…
           </p>
         )}
@@ -142,6 +202,18 @@ export function AssistantPanel({
     </section>
   );
 }
+
+const TypingDots = () => (
+  <span aria-hidden className="flex gap-1">
+    {[0, 1, 2].map((index) => (
+      <span
+        key={index}
+        className="bg-ai size-2 animate-bounce rounded-full motion-reduce:animate-none"
+        style={{ animationDelay: `${index * 130}ms` }}
+      />
+    ))}
+  </span>
+);
 
 interface ReplyProps {
   reply: PlannerReply;
@@ -224,7 +296,7 @@ function PlaceOptions({ places, actionLabel, onSelect }: PlaceOptionsProps) {
               onClick={() => {
                 onSelect(place);
               }}
-              className="border-line hover:border-route min-h-11 w-full rounded-xl border bg-white px-3 py-2 text-left transition-colors"
+              className="border-line hover:border-route min-h-11 w-full rounded-xl border bg-white px-3 py-2 text-left transition hover:-translate-y-0.5 hover:shadow-md"
             >
               <span className="block leading-snug font-bold">{place.name}</span>
               <span className="text-ink-soft block text-sm">{place.address}</span>

@@ -3,8 +3,10 @@ import type { KeyboardEvent, PointerEvent } from 'react';
 
 import type { LatLng } from '@app/contracts';
 
-import { StartPin, StopPin, VehiclePin } from './map-pins';
+import { Avatar } from '../traveller/avatar';
+import { MoverPin, StopPin } from './map-pins';
 import type { MapSurfaceProps } from './map-surface';
+import { routePieces } from './route-pieces';
 
 const VIEW_SIZE = 1000;
 const DEFAULT_UNITS_PER_DEGREE = 10_000;
@@ -16,6 +18,8 @@ const GRID_REACH = 12;
 const KEY_STEP_UNITS = 50;
 /** Keeps grid labels clear of the centre crosshair. */
 const LABEL_OFFSET = 70;
+/** Movements shorter than this are taps, in screen pixels. */
+const TAP_PIXELS = 5;
 
 const KEY_DIRECTIONS: Partial<Record<string, [x: number, y: number]>> = {
   ArrowLeft: [-1, 0],
@@ -75,10 +79,18 @@ export function SchematicMap({
   stops,
   route,
   vehicle,
+  avatar,
+  isPicking,
+  activeStopId,
+  focus,
   onCenterChange,
+  onStopPoint,
+  onStopSelect,
+  onTap,
   isContentHidden,
 }: MapSurfaceProps & { isContentHidden: boolean }) {
   const dragFrom = useRef<{ x: number; y: number } | null>(null);
+  const pressed = useRef<{ x: number; y: number; stopId: string | undefined } | null>(null);
   const [center, setCenter] = useState(start ?? initialCenter);
   const [pose, setPose] = useState(vehicle?.pose);
   const [scale, setScale] = useState(DEFAULT_UNITS_PER_DEGREE);
@@ -90,6 +102,11 @@ export function SchematicMap({
       setScale(view.scale);
       setCenter(view.center);
     }
+  }
+  const [focused, setFocused] = useState(focus);
+  if (focus !== focused) {
+    setFocused(focus);
+    if (focus) setCenter(focus.location);
   }
   // Follow a newly chosen start while leaving later panning to the user.
   const [followedStart, setFollowedStart] = useState(start);
@@ -113,15 +130,22 @@ export function SchematicMap({
 
   const grid = GRID_UNITS / scale;
   const marker = start && project(start, center, scale);
-  const driver = vehicle && project((pose ?? vehicle.pose).location, center, scale);
-  const routePoints = route?.path.map((point) => {
-    const { x, y } = project(point, center, scale);
-    return `${x},${y}`;
-  });
+  const shown = pose ?? vehicle?.pose;
+  const driver = vehicle && shown && project(shown.location, center, scale);
+  const isUpright = shown?.mover === 'walker';
+  const pieces = route && routePieces(route);
+  const pointsOf = (path: LatLng[]) =>
+    path
+      .map((point) => project(point, center, scale))
+      .map(({ x, y }) => `${x},${y}`)
+      .join(' ');
 
   const handlePointerDown = (event: PointerEvent<SVGSVGElement>) => {
     event.currentTarget.setPointerCapture(event.pointerId);
-    dragFrom.current = { x: event.clientX, y: event.clientY };
+    const { clientX: x, clientY: y, target } = event;
+    dragFrom.current = { x, y };
+    const stop = target instanceof Element ? target.closest('[data-stop-id]') : null;
+    pressed.current = { x, y, stopId: stop?.getAttribute('data-stop-id') ?? undefined };
   };
 
   const handlePointerMove = (event: PointerEvent<SVGSVGElement>) => {
@@ -136,6 +160,23 @@ export function SchematicMap({
 
   const endDrag = () => {
     dragFrom.current = null;
+    pressed.current = null;
+  };
+
+  const handlePointerUp = (event: PointerEvent<SVGSVGElement>) => {
+    const from = pressed.current;
+    endDrag();
+    if (!from || vehicle || isPicking) return;
+    if (Math.hypot(event.clientX - from.x, event.clientY - from.y) > TAP_PIXELS) return;
+    if (from.stopId) {
+      onStopSelect(from.stopId);
+      return;
+    }
+    const box = event.currentTarget.getBoundingClientRect();
+    const unitsPerPixel = VIEW_SIZE / Math.max(box.width, box.height);
+    const dx = (event.clientX - box.left - box.width / 2) * unitsPerPixel;
+    const dy = (event.clientY - box.top - box.height / 2) * unitsPerPixel;
+    onTap({ type: 'point', location: pan(center, dx, dy, scale) });
   };
 
   const handleKeyDown = (event: KeyboardEvent) => {
@@ -159,7 +200,7 @@ export function SchematicMap({
         className="h-full w-full cursor-grab touch-none active:cursor-grabbing"
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
-        onPointerUp={endDrag}
+        onPointerUp={handlePointerUp}
         onPointerCancel={endDrag}
       >
         <g className="stroke-line fill-ink-soft select-none" strokeWidth="1.5">
@@ -186,36 +227,53 @@ export function SchematicMap({
             );
           })}
         </g>
-        {routePoints && (
+        {pieces?.map(({ from, to, color, isWalked }) => (
           <polyline
-            points={routePoints.join(' ')}
+            key={from}
+            points={pointsOf(route?.path.slice(from, to + 1) ?? [])}
             fill="none"
-            className="stroke-route"
-            strokeWidth="6"
+            stroke={color}
+            strokeWidth={isWalked ? 7 : 6}
             strokeLinejoin="round"
-            strokeDasharray="14 9"
+            strokeLinecap={isWalked ? 'round' : undefined}
+            strokeDasharray={isWalked ? '0.1 13' : '14 9'}
             data-testid="route-line"
           />
-        )}
+        ))}
         {marker && (
-          <g transform={`translate(${marker.x - 14} ${marker.y - 14})`} data-testid="start-marker">
-            <StartPin />
+          <g transform={`translate(${marker.x} ${marker.y})`} data-testid="start-marker">
+            <circle r="23" className="fill-route" />
+            <svg x="-20" y="-20" width="40" height="40">
+              <Avatar id={avatar} size={40} />
+            </svg>
           </g>
         )}
         {driver && (
           <g
-            transform={`translate(${driver.x} ${driver.y}) rotate(${(pose ?? vehicle.pose).heading}) translate(-22 -22)`}
+            transform={`translate(${driver.x} ${driver.y}) ${isUpright ? '' : `rotate(${shown.heading})`} translate(-23 -36)`}
             data-testid="position-marker"
           >
-            <VehiclePin />
+            <MoverPin mover={shown.mover} avatar={avatar} />
           </g>
         )}
         {stops.map((stop) => {
           const { x, y } = project(stop.location, center, scale);
           return (
-            <g key={stop.id} transform={`translate(${x - 18} ${y - 43})`} data-testid="stop-marker">
+            <g
+              key={stop.id}
+              data-stop-id={stop.id}
+              transform={`translate(${x} ${y}) scale(${stop.id === activeStopId ? 1.25 : 1}) translate(-21 -50)`}
+              className="cursor-pointer"
+              data-testid="stop-marker"
+              onPointerEnter={() => {
+                onStopPoint(stop.id);
+              }}
+              onPointerLeave={() => {
+                onStopPoint(undefined);
+              }}
+            >
               <title>{stop.name}</title>
-              <StopPin index={stop.index} />
+              <StopPin index={stop.index} category={stop.category} />
             </g>
           );
         })}

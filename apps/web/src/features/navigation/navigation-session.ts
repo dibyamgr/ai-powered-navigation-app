@@ -113,6 +113,7 @@ export class NavigationSession {
         category,
         durationMinutes,
       })),
+      mode: route.mode,
       // The deadline is compared here instead of on the server, where a late trip would cost
       // several extra route requests on every refresh.
     }).then(

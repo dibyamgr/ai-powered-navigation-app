@@ -3,12 +3,13 @@ import { Search } from 'lucide-react';
 import { useId, useState } from 'react';
 
 import { PlaceSearchResultSchema } from '@app/contracts';
-import type { Availability, LatLng, Place, PlaceSearchRequest, StopCategory } from '@app/contracts';
+import type { LatLng, Place, PlaceSearchRequest, StopCategory } from '@app/contracts';
 
 import { Button } from '../../components/button';
 import { ErrorNotice } from '../../components/error-notice';
 import { apiRequest } from '../../lib/api-client';
 import { CATEGORY_ICONS } from '../trip/category-icons';
+import { GoogleAttribution, PlaceFacts } from './place-facts';
 
 const CATEGORIES: { category: StopCategory; label: string; query: string }[] = [
   { category: 'fuel', label: 'Fuel', query: 'fuel' },
@@ -16,22 +17,6 @@ const CATEGORIES: { category: StopCategory; label: string; query: string }[] = [
   { category: 'coffee', label: 'Coffee', query: 'coffee' },
   { category: 'grocery', label: 'Groceries', query: 'grocery' },
 ];
-
-const OPEN_LABELS: Record<Availability, string> = {
-  yes: 'Open now',
-  no: 'Closed now',
-  unknown: 'Opening hours unknown',
-};
-const OPEN_STYLES: Record<Availability, string> = {
-  yes: 'text-open font-semibold',
-  no: 'text-alert font-semibold',
-  unknown: '',
-};
-const PARKING_LABELS: Record<Availability, string> = {
-  yes: 'Accessible parking',
-  no: 'No accessible parking',
-  unknown: 'Accessible parking unknown',
-};
 
 interface PlaceSearchProps {
   label: string;
@@ -122,14 +107,13 @@ export function PlaceSearch({
       {places && places.length > 0 && (
         <ul className="divide-line divide-y">
           {places.map((place) => (
-            <li key={place.placeId} className="flex items-center gap-3 py-3">
+            <li
+              key={place.placeId}
+              className="hover:bg-mist -mx-2 flex items-center gap-3 rounded-xl px-2 py-3 transition-colors"
+            >
               <div className="min-w-0 flex-1 text-sm">
                 <p className="text-base leading-snug font-bold">{place.name}</p>
-                <p className="text-ink-soft">{place.address}</p>
-                <p className="text-ink-soft">
-                  <span className={OPEN_STYLES[place.openNow]}>{OPEN_LABELS[place.openNow]}</span>.{' '}
-                  {PARKING_LABELS[place.accessibleParking]}.
-                </p>
+                <PlaceFacts place={place} />
               </div>
               <Button
                 variant="secondary"
@@ -150,10 +134,3 @@ export function PlaceSearch({
     </div>
   );
 }
-
-/** Required wherever Google content appears outside a Google map. The wording is fixed. */
-export const GoogleAttribution = () => (
-  <p translate="no" className="text-xs whitespace-nowrap">
-    Google Maps
-  </p>
-);

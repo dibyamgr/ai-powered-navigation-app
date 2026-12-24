@@ -16,6 +16,7 @@ const routeThrough = (from: LatLng, ...names: string[]): RoutePlan => {
   const points = [from, ...names.map((_, index) => move(from, NORTH, 2000 * (index + 1)))];
   return {
     source: 'fake',
+    mode: 'drive',
     origin: { location: from },
     stops: names.map((name, index) => ({
       category: 'other',
@@ -57,6 +58,60 @@ const begin = (...names: string[]): NavigationAction => ({
   route: routeThrough(START, ...names),
   at: T0,
   isSimulated: false,
+});
+
+describe('a trip by bus', () => {
+  const ride = {
+    kind: 'ride' as const,
+    seconds: 300,
+    distanceMeters: 1600,
+    line: '10',
+    towards: 'Downtown',
+    from: 'First Street',
+    to: 'Second Street',
+    departAt: new Date(T0 + 300_000).toISOString(),
+    arriveAt: new Date(T0 + 600_000).toISOString(),
+  };
+  const walk = { kind: 'walk' as const, seconds: 150, distanceMeters: 200 };
+  const byBus = (): NavigationAction => {
+    const route = routeThrough(START, 'A');
+    const arriveAt = new Date(T0 + 750_000).toISOString();
+    const segments = [walk, { kind: 'wait' as const, seconds: 150 }, ride, walk];
+    return {
+      type: 'started',
+      at: T0,
+      isSimulated: false,
+      route: {
+        ...route,
+        mode: 'transit',
+        legs: [{ distanceMeters: 2000, travelSeconds: 750, arriveAt, segments }],
+      },
+    };
+  };
+
+  it('says which bus to catch, when to ride and when to walk again', () => {
+    const stepAt = (meters: number) => {
+      const { transitStep } = estimate(run([byBus(), fix(at(meters), 10)]));
+      return [transitStep?.kind, transitStep?.ride?.line];
+    };
+    expect([stepAt(50), stepAt(1000), stepAt(1900)]).toEqual([
+      ['walk', '10'],
+      ['ride', '10'],
+      ['walk', undefined],
+    ]);
+  });
+
+  it('keeps to the timetable instead of arriving before the bus does', () => {
+    const { stops } = estimate(run([byBus(), fix(at(1500), 60)]));
+    expect(stops[0]?.secondsAway).toBe(690);
+  });
+
+  it('plans again after leaving the route on foot, but not on board', () => {
+    const leave = (meters: number) =>
+      run([byBus(), fix(at(meters), 1), ...[20, 21, 22].map((s) => fix(at(meters, 400), s))]);
+    expect(leave(50).pending?.reason).toBe('offRoute');
+    expect(leave(1000).pending).toBeUndefined();
+  });
 });
 
 describe('progress', () => {

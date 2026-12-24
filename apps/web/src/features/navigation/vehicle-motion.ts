@@ -3,7 +3,7 @@ import type { LatLng, RoutePlan } from '@app/contracts';
 import { bearingBetween, between, metersBetween, turnBetween } from '../../lib/geo';
 import type { VehiclePose, VehicleSource } from '../map/vehicle';
 import type { NavigationState } from './navigation-state';
-import { createTrack, pointAt } from './track';
+import { createTrack, moverAt, pointAt } from './track';
 import type { Track } from './track';
 
 /** Limits for the time taken to reach a new position, normally the time since the last one. */
@@ -33,7 +33,12 @@ interface Glide {
 export class VehicleMotion implements VehicleSource {
   readonly label = 'Your position';
   readonly camera = { zoom: 17, tilt: 45 };
-  pose: VehiclePose = { location: { lat: 0, lng: 0 }, heading: 0, onPath: undefined };
+  pose: VehiclePose = {
+    location: { lat: 0, lng: 0 },
+    heading: 0,
+    mover: 'car',
+    onPath: undefined,
+  };
   private readonly listeners = new Set<(pose: VehiclePose) => void>();
   private track: Track | undefined;
   private along = 0;
@@ -54,11 +59,17 @@ export class VehicleMotion implements VehicleSource {
 
   reset(route: RoutePlan): void {
     this.stop();
-    const { point, bearing } = pointAt(createTrack(route), 0);
+    const track = createTrack(route);
+    const { point, bearing } = pointAt(track, 0);
     this.track = undefined;
     this.targetHeading = toDegrees(bearing);
     this.receivedAt = performance.now();
-    this.publish({ location: point, heading: this.targetHeading, onPath: undefined });
+    this.publish({
+      location: point,
+      heading: this.targetHeading,
+      mover: moverAt(track, 0),
+      onPath: undefined,
+    });
   }
 
   follow({ status, fix, track, progress, offRouteFixes }: NavigationState): void {
@@ -101,13 +112,13 @@ export class VehicleMotion implements VehicleSource {
     if (!glide) return;
     const now = performance.now();
     const share = glide.duration === 0 ? 1 : Math.min(1, (now - glide.startedAt) / glide.duration);
-    const { location, onPath } = this.placeAt(glide, share);
+    const { location, mover, onPath } = this.placeAt(glide, share);
 
     const turn = turnBetween(this.pose.heading, this.targetHeading);
     const turned =
       glide.duration === 0 ? turn : turn * (1 - Math.exp(-(now - this.drawnAt) / TURN_MS));
     this.drawnAt = now;
-    this.publish({ location, onPath, heading: this.pose.heading + turned });
+    this.publish({ location, mover, onPath, heading: this.pose.heading + turned });
 
     // Drawing pauses while the vehicle stands still.
     if (share < 1 || Math.abs(turn - turned) > SETTLED_DEGREES) {
@@ -118,7 +129,13 @@ export class VehicleMotion implements VehicleSource {
   private placeAt({ from, to }: Glide, share: number): Omit<VehiclePose, 'heading'> {
     const { track } = to;
     this.track = track;
-    if (!track) return { location: between(from.location, to.location, share), onPath: undefined };
+    if (!track) {
+      return {
+        location: between(from.location, to.location, share),
+        mover: this.pose.mover,
+        onPath: undefined,
+      };
+    }
 
     this.along = from.along === undefined ? to.along : from.along + (to.along - from.along) * share;
     const { point, bearing, nextVertex } = pointAt(track, this.along);
@@ -126,6 +143,7 @@ export class VehicleMotion implements VehicleSource {
     return {
       // Joining a route starts from wherever the vehicle was drawn, not from the route itself.
       location: from.along === undefined ? between(from.location, to.location, share) : point,
+      mover: moverAt(track, this.along),
       onPath: { path: track.path, nextVertex },
     };
   }

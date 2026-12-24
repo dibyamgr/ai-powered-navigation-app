@@ -16,14 +16,26 @@ interface StopListProps {
   /** Present only while it matches the listed stops. */
   route: RoutePlan | undefined;
   dispatch: (action: DraftStopsAction) => void;
+  /** Stop that is pointed at, here or on the map. */
+  activeStopId: string | undefined;
+  onPoint: (id: string | undefined) => void;
+  onSelect: (stop: DraftStop) => void;
 }
 
-export function StopList({ stops, route, dispatch }: StopListProps) {
+export function StopList({
+  stops,
+  route,
+  dispatch,
+  activeStopId,
+  onPoint,
+  onSelect,
+}: StopListProps) {
   return (
     <ol aria-label="Stops">
       {stops.map((stop, index) => {
         const isDestination = index === stops.length - 1;
         const { name, address } = stop.place;
+        const nextLeg = route?.legs[index + 1];
         return (
           <motion.li
             key={stop.id}
@@ -31,14 +43,34 @@ export function StopList({ stops, route, dispatch }: StopListProps) {
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.25, ease: 'easeOut' }}
+            onPointerEnter={() => {
+              onPoint(stop.id);
+            }}
+            onPointerLeave={() => {
+              onPoint(undefined);
+            }}
+            className={`-mx-2 rounded-2xl px-2 transition-colors ${
+              stop.id === activeStopId ? 'bg-mint/60' : ''
+            }`}
           >
             <TimelineRow
               heading={name}
               icon={CATEGORY_ICONS[stop.category]}
               hasNext={!isDestination}
               time={route?.legs[index]?.arriveAt}
-              nextLeg={route?.legs[index + 1]}
-              marker={<StopNumber index={index} />}
+              nextLeg={route && nextLeg && { leg: nextLeg, index: index + 1, mode: route.mode }}
+              marker={
+                <button
+                  type="button"
+                  aria-label={`Show stop ${index + 1}, ${name}, on the map`}
+                  className="rounded-full transition-transform hover:scale-115"
+                  onClick={() => {
+                    onSelect(stop);
+                  }}
+                >
+                  <StopNumber index={index} />
+                </button>
+              }
             >
               <p className="text-ink-soft truncate text-sm" title={address}>
                 {address}
@@ -128,7 +160,7 @@ const IconButton = ({ label, children, ...props }: IconButtonProps) => (
   <button
     type="button"
     aria-label={label}
-    className="text-ink-soft hover:bg-mist hover:text-ink grid size-11 place-items-center rounded-lg transition-colors disabled:opacity-25"
+    className="text-ink-soft hover:text-ink grid size-11 place-items-center rounded-lg transition enabled:hover:scale-110 enabled:hover:bg-white disabled:opacity-25"
     {...props}
   >
     {children}

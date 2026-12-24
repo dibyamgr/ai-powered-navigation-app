@@ -25,6 +25,7 @@ const stop = (location: LatLng): RoutePlan['stops'][number] => ({
 const leg = { distanceMeters: 2000, travelSeconds: 200, arriveAt: '' };
 const route: RoutePlan = {
   source: 'fake',
+  mode: 'drive',
   origin: { location: START },
   stops: [stop(CORNER), stop(END)],
   legs: [leg, leg],

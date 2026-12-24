@@ -1,4 +1,6 @@
 import {
+  Bus,
+  Footprints,
   CornerUpLeft,
   CornerUpRight,
   ArrowUp,
@@ -15,9 +17,10 @@ import type { LucideIcon } from 'lucide-react';
 import type { Maneuver } from '@app/contracts';
 
 import { Button } from '../../components/button';
-import { formatDistance } from '../../lib/format';
+import { formatDistance, formatTime } from '../../lib/format';
 import type { NavigationSession } from './navigation-session';
 import { estimate } from './navigation-state';
+import type { TransitStep } from './navigation-state';
 import { useNavigationState } from './use-navigation';
 
 const DIRECTION_ICONS: Record<Maneuver['direction'], LucideIcon> = {
@@ -35,11 +38,20 @@ const DIRECTION_ICONS: Record<Maneuver['direction'], LucideIcon> = {
 export function MapOverlay({ session }: { session: NavigationSession }) {
   const state = useNavigationState(session, (current) => current);
   if (state?.status !== 'driving') return null;
-  const { nextManeuver, metersToStop, stops } = estimate(state);
+  const { nextManeuver, transitStep, metersToStop, stops } = estimate(state);
+  const stopName = stops[0]?.stop.place.name ?? 'your stop';
   // Instructions of the old route would mislead a driver who has left it.
   const isOffRoute = state.offRouteFixes > 0;
-  const Icon = nextManeuver ? DIRECTION_ICONS[nextManeuver.direction] : MapPin;
-  const instruction = nextManeuver?.text ?? `Arrive at ${stops[0]?.stop.place.name ?? 'your stop'}`;
+  const Icon = transitStep
+    ? transitStep.kind === 'ride'
+      ? Bus
+      : Footprints
+    : nextManeuver
+      ? DIRECTION_ICONS[nextManeuver.direction]
+      : MapPin;
+  const instruction = transitStep
+    ? describeStep(transitStep, stopName)
+    : (nextManeuver?.text ?? `Arrive at ${stopName}`);
 
   return (
     <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex flex-col items-start gap-2 md:right-4 md:left-[28.5rem] md:gap-3">
@@ -52,9 +64,11 @@ export function MapOverlay({ session }: { session: NavigationSession }) {
             <p className="line-clamp-2 min-w-0 flex-1 text-lg leading-tight font-bold md:text-2xl">
               {instruction}
             </p>
-            <p className="shrink-0 text-lg font-semibold tabular-nums md:text-xl">
-              {formatDistance(nextManeuver?.metersAway ?? metersToStop)}
-            </p>
+            {!transitStep && (
+              <p className="shrink-0 text-lg font-semibold tabular-nums md:text-xl">
+                {formatDistance(nextManeuver?.metersAway ?? metersToStop)}
+              </p>
+            )}
           </>
         )}
       </div>
@@ -64,7 +78,7 @@ export function MapOverlay({ session }: { session: NavigationSession }) {
           className="shadow-panel pointer-events-auto flex items-center gap-2 rounded-2xl bg-white py-1 pr-1 pl-3 text-sm"
         >
           <FlaskConical aria-hidden size={16} className="shrink-0" />
-          <p className="leading-tight">Simulated drive, faster than real time</p>
+          <p className="leading-tight">Simulated trip, faster than real time</p>
           <Button
             variant="secondary"
             onClick={() => {
@@ -77,4 +91,10 @@ export function MapOverlay({ session }: { session: NavigationSession }) {
       )}
     </div>
   );
+}
+
+function describeStep({ kind, ride }: TransitStep, stopName: string): string {
+  if (!ride) return `Walk to ${stopName}`;
+  if (kind === 'ride') return `Ride bus ${ride.line} to ${ride.to}`;
+  return `Walk to ${ride.from} for bus ${ride.line} at ${formatTime(ride.departAt)}`;
 }

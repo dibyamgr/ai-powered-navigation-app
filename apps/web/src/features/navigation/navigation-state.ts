@@ -1,7 +1,7 @@
-import type { LatLng, Maneuver, RoutePlan } from '@app/contracts';
+import type { LatLng, Maneuver, RoutePlan, TransitSegment } from '@app/contracts';
 
 import { metersBetween } from '../../lib/geo';
-import { createTrack, locate } from './track';
+import { createTrack, locate, moverAt } from './track';
 import type { Track } from './track';
 
 /** Half the width of the corridor that counts as being on the route. */
@@ -181,8 +181,13 @@ function position(previous: NavigationState, fix: Fix, at: number): NavigationSt
 
 function rerouteReason(state: NavigationState): RerouteReason | undefined {
   if (state.pending || state.now < state.nextRequestAt) return undefined;
+  const { mode } = state.route;
+  // A new plan made on board would begin with a walk to some other bus.
+  if (mode === 'transit' && moverAt(state.track, state.progress) === 'bus') return undefined;
   if (state.offRouteFixes >= OFF_ROUTE_FIXES) return 'offRoute';
   if (state.failedReason) return state.failedReason;
+  // Only driving times change with the traffic.
+  if (mode !== 'drive') return undefined;
   return state.now - state.routedAt >= REFRESH_INTERVAL_MS ? 'refresh' : undefined;
 }
 
@@ -196,12 +201,20 @@ export interface StopEstimate {
   arriveAt: string;
 }
 
+export interface TransitStep {
+  kind: 'walk' | 'ride';
+  /** The ride under way, or the next one to catch. */
+  ride: Extract<TransitSegment, { kind: 'ride' }> | undefined;
+}
+
 export interface NavigationEstimate {
   /** Share of the current drive that is complete, from 0 to 1. */
   legProgress: number;
   metersToStop: number;
   /** Next instruction before the stop. Absent on the last stretch or without directions. */
   nextManeuver: (Maneuver & { metersAway: number }) | undefined;
+  /** What to do now on a trip by bus. */
+  transitStep: TransitStep | undefined;
   stops: StopEstimate[];
   /** Time left at the destination, negative when late. Set only for a trip with a deadline. */
   slackSeconds: number | undefined;
@@ -222,6 +235,10 @@ export function estimate(state: NavigationState): NavigationEstimate {
     const index = stopIndex + offset;
     if (offset === 0) {
       seconds = remaining * (currentLeg?.travelSeconds ?? 0);
+      // A bus keeps to its timetable, however far along the traveller is.
+      if (route.mode === 'transit' && status === 'driving' && currentLeg) {
+        seconds = Math.max(seconds, (Date.parse(currentLeg.arriveAt) - now) / 1000);
+      }
     } else {
       seconds += route.legs[index]?.travelSeconds ?? 0;
     }
@@ -238,8 +255,10 @@ export function estimate(state: NavigationState): NavigationEstimate {
   });
   const arriveAt = stops.at(-1)?.arriveAt;
   const drivenMeters = (1 - remaining) * (currentLeg?.distanceMeters ?? 0);
+  const transitStep =
+    status === 'driving' ? findTransitStep(currentLeg?.segments, drivenMeters) : undefined;
   const nextManeuver =
-    status === 'driving'
+    status === 'driving' && !transitStep
       ? currentLeg?.maneuvers?.find(({ metersIntoLeg }) => metersIntoLeg > drivenMeters)
       : undefined;
   return {
@@ -247,6 +266,7 @@ export function estimate(state: NavigationState): NavigationEstimate {
       state.arriveBy && arriveAt
         ? (Date.parse(state.arriveBy) - Date.parse(arriveAt)) / 1000
         : undefined,
+    transitStep,
     nextManeuver: nextManeuver && {
       ...nextManeuver,
       metersAway: nextManeuver.metersIntoLeg - drivenMeters,
@@ -255,4 +275,20 @@ export function estimate(state: NavigationState): NavigationEstimate {
     metersToStop: remaining * (currentLeg?.distanceMeters ?? 0),
     stops,
   };
+}
+
+function findTransitStep(
+  segments: TransitSegment[] | undefined,
+  travelledMeters: number,
+): TransitStep | undefined {
+  if (!segments) return undefined;
+  let covered = 0;
+  for (const [index, segment] of segments.entries()) {
+    if (segment.kind === 'wait') continue;
+    covered += segment.distanceMeters;
+    if (covered <= travelledMeters && index < segments.length - 1) continue;
+    const ride = segments.slice(index).find((later) => later.kind === 'ride');
+    return { kind: segment.kind, ride };
+  }
+  return undefined;
 }

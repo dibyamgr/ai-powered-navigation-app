@@ -1,4 +1,4 @@
-import type { RoutePlan } from '@app/contracts';
+import type { RoutePlan, TravelMode } from '@app/contracts';
 
 import { move } from '../../lib/geo';
 import type { Fix } from './navigation-state';
@@ -45,13 +45,14 @@ export const devicePositionSource: PositionSource = {
 };
 
 const TICK_MS = 500;
-const SPEED_UP = 10;
+/** Slower ways to travel are sped up more, so that a demonstration stays short. */
+const SPEED_UP: Record<TravelMode, number> = { drive: 10, walk: 40, transit: 20 };
 /** Keeps consecutive positions close enough together not to pass a stop unnoticed. */
 const MAX_STEP_METERS = 50;
 const WRONG_TURN_STEPS = 8;
 const SIMULATED_ACCURACY_METERS = 5;
 
-/** Drives along a route faster than real time, for demonstration and testing. */
+/** Travels along a route faster than real time, for demonstration and testing. */
 export class SimulatedDrive implements PositionSource {
   private track: Track;
   private step: number;
@@ -105,8 +106,8 @@ export class SimulatedDrive implements PositionSource {
   }
 }
 
-const stepLength = ({ distanceMeters, travelSeconds }: RoutePlan) =>
+const stepLength = ({ distanceMeters, travelSeconds, mode }: RoutePlan) =>
   Math.min(
     MAX_STEP_METERS,
-    (distanceMeters / Math.max(1, travelSeconds)) * SPEED_UP * (TICK_MS / 1000),
+    (distanceMeters / Math.max(1, travelSeconds)) * SPEED_UP[mode] * (TICK_MS / 1000),
   );

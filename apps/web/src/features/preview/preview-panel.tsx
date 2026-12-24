@@ -4,9 +4,10 @@ import { useEffect, useSyncExternalStore } from 'react';
 
 import { Button } from '../../components/button';
 import { formatClock, formatDistance, formatDuration, formatTime } from '../../lib/format';
-import { GoogleAttribution } from '../places/place-search';
+import { GoogleAttribution } from '../places/place-facts';
 import { DeadlineStatus } from '../trip/deadline-notice';
 import { StopNumber } from '../trip/stop-number';
+import { TRAVEL_MODES } from '../trip/travel-modes';
 import type { TripTour } from './trip-tour';
 
 /** The slider needs far fewer redraws than the map, which follows every frame by itself. */
@@ -117,7 +118,7 @@ export function PreviewPanel({ tour, onStart, onSimulate }: PreviewPanelProps) {
             Start navigation
           </Button>
           <Button variant="secondary" onClick={onSimulate}>
-            Simulate drive
+            {TRAVEL_MODES[route.mode].simulate}
           </Button>
         </div>
       </footer>

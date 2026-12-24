@@ -33,6 +33,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.resetAllMocks();
   vi.unstubAllGlobals();
 });
@@ -49,8 +50,9 @@ describe('choosing a start point', () => {
 
     await userEvent.click(button('Use my location'));
 
-    expect(screen.getByText('47.5701, -52.6819')).toBeTruthy();
-    expect(screen.getByText('Accurate to about 25 m')).toBeTruthy();
+    expect(screen.getByText('You are here')).toBeTruthy();
+    expect(screen.getByText('Your location, accurate to about 25 m')).toBeTruthy();
+    expect(screen.queryByText(/47\.5701/)).toBeNull();
   });
 
   it('continues with a map point after denial without prompting again', async () => {
@@ -66,8 +68,7 @@ describe('choosing a start point', () => {
     await userEvent.keyboard('{ArrowUp}');
     await userEvent.click(button('Set start here'));
 
-    expect(screen.getByText('Point chosen on the map')).toBeTruthy();
-    expect(screen.getByText('47.5665, -52.7126')).toBeTruthy();
+    expect(screen.getByText('Your spot on the map')).toBeTruthy();
     expect(screen.getByTestId('start-marker')).toBeTruthy();
     expect(getCurrentPosition).toHaveBeenCalledTimes(1);
   });
@@ -90,9 +91,25 @@ describe('choosing a start point', () => {
       coords: { latitude: 10, longitude: 10, accuracy: 5 },
     } as GeolocationPosition);
 
-    expect(await screen.findByText('Point chosen on the map')).toBeTruthy();
-    expect(screen.queryByText('10.0000, 10.0000')).toBeNull();
+    expect(await screen.findByText('Your spot on the map')).toBeTruthy();
+    expect(screen.queryByText('You are here')).toBeNull();
   });
+});
+
+it('remembers the avatar and nickname in this browser only', async () => {
+  renderApp();
+  await userEvent.click(button('Choose your avatar'));
+  await userEvent.click(screen.getByRole('radio', { name: 'Curly black hair' }));
+  await userEvent.type(screen.getByLabelText('What should I call you?'), 'Sam');
+  cleanup();
+  renderApp();
+  expect(await screen.findByText(/, Sam! Where are we going today\?$/)).toBeTruthy();
+  await userEvent.click(button('Choose your avatar'));
+  expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Curly black hair' }).checked).toBe(
+    true,
+  );
+  const sent = fetchMock.mock.calls.map(([, init]) => init?.body);
+  expect(JSON.stringify(sent)).not.toContain('Sam');
 });
 
 it('reports an unreachable trip service and keeps the start controls usable', async () => {

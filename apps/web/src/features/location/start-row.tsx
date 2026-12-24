@@ -4,10 +4,12 @@ import type { RoutePlan } from '@app/contracts';
 
 import { Button } from '../../components/button';
 import { StartPin } from '../map/map-pins';
+import type { AvatarId } from '../traveller/avatar';
 import { TimelineRow } from '../trip/timeline-row';
 import type { StartPoint } from './start-point';
 
 interface StartRowProps {
+  avatar: AvatarId;
   point: StartPoint | undefined;
   route: RoutePlan | undefined;
   hasStops: boolean;
@@ -19,6 +21,7 @@ interface StartRowProps {
 }
 
 export function StartRow({
+  avatar,
   point,
   route,
   hasStops,
@@ -28,13 +31,14 @@ export function StartRow({
   editor,
 }: StartRowProps) {
   const isSummary = point && !isEditing;
+  const firstLeg = route?.legs[0];
   return (
     <TimelineRow
-      marker={<StartPin />}
+      marker={<StartPin avatar={avatar} size={36} />}
       heading={isSummary ? startName(point) : 'Where are you starting?'}
       hasNext={hasStops}
       time={route?.departAt}
-      nextLeg={route?.legs[0]}
+      nextLeg={route && firstLeg && { leg: firstLeg, index: 0, mode: route.mode }}
     >
       {isSummary ? (
         <div className="text-ink-soft flex items-center justify-between gap-2 text-sm">
@@ -62,21 +66,20 @@ function startName(point: StartPoint): string {
     case 'place':
       return point.place.name;
     case 'device':
-      return 'Your current location';
+      return 'You are here';
     case 'manual':
-      return 'Point chosen on the map';
+      return 'Your spot on the map';
   }
 }
 
+/** Coordinates mean little to a person, so they are left out. */
 function StartDetails({ point }: { point: StartPoint }) {
-  if (point.source === 'place') return <p className="truncate">{point.place.address}</p>;
-  const { lat, lng } = point.location;
-  return (
-    <div className="tabular-nums">
-      <p>
-        {lat.toFixed(4)}, {lng.toFixed(4)}
-      </p>
-      {point.source === 'device' && <p>Accurate to about {Math.round(point.accuracyMeters)} m</p>}
-    </div>
-  );
+  switch (point.source) {
+    case 'place':
+      return <p className="truncate">{point.place.address}</p>;
+    case 'device':
+      return <p>Your location, accurate to about {Math.round(point.accuracyMeters)} m</p>;
+    case 'manual':
+      return <p>Marked with your avatar</p>;
+  }
 }

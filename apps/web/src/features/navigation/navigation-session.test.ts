@@ -21,6 +21,7 @@ const place: Place = {
 /** 500 m north, then 500 m east. */
 const route: RoutePlan = {
   source: 'fake',
+  mode: 'drive',
   origin: { location: START },
   stops: [{ category: 'other', durationMinutes: 0, place }],
   legs: [{ distanceMeters: 1000, travelSeconds: 100, arriveAt: '' }],

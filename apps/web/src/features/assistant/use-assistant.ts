@@ -2,7 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { PlannerReplySchema } from '@app/contracts';
-import type { LatLng, PlannerReply, PlannerRequest } from '@app/contracts';
+import type { LatLng, PlannerReply, PlannerRequest, TravelMode } from '@app/contracts';
 
 import { apiRequest } from '../../lib/api-client';
 import { toRouteOrigin } from '../location/start-point';
@@ -14,10 +14,11 @@ interface Trip {
   start: StartPoint | undefined;
   stops: DraftStop[];
   arriveBy: string | undefined;
+  mode: TravelMode;
   getNear: () => LatLng;
 }
 
-export function useAssistant({ start, stops, arriveBy, getNear }: Trip) {
+export function useAssistant({ start, stops, arriveBy, mode, getNear }: Trip) {
   const [text, setText] = useState('');
   const [reply, setReply] = useState<PlannerReply>();
   const [conversationId, setConversationId] = useState<string>();
@@ -45,11 +46,12 @@ export function useAssistant({ start, stops, arriveBy, getNear }: Trip) {
       chosenPlaceId,
       conversationId,
       arriveBy,
+      mode,
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       near: getNear(),
       origin: start && toRouteOrigin(start),
       stops: start
-        ? toRouteRequest(start, stops).stops
+        ? toRouteRequest(start, stops, mode).stops
         : stops.map(({ place, category, durationMinutes }) => ({
             placeId: place.placeId,
             category,
