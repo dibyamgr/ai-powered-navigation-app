@@ -63,6 +63,7 @@ export async function runCase(
         origin: { source: 'manual', location: { lat: 47.5615, lng: -52.7126 } },
         near: { lat: 47.5615, lng: -52.7126 },
         stops: [],
+        mode: 'drive',
         timeZone: 'America/St_Johns',
         conversationId: reply?.conversationId,
         ...turn.request,

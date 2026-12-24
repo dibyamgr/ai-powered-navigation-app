@@ -1,4 +1,4 @@
-import type { PlannerReply, RoutePlan } from '@app/contracts';
+import type { PlannerReply, RoutePlan, TravelMode } from '@app/contracts';
 
 /** Returns what is wrong with a reply; an empty list means that it is as expected. */
 export type Expectation = (reply: PlannerReply) => string[];
@@ -130,6 +130,9 @@ export const admits = (pattern: RegExp) => (reply: Proposal) =>
 
 export const visitsFor = (stop: number, minutes: number) => (reply: Proposal) =>
   reply.route.stops[stop]?.durationMinutes !== minutes && `visit is not ${minutes} min`;
+
+export const travels = (mode: TravelMode) => (reply: Proposal) =>
+  reply.route.mode !== mode && `travels by ${reply.route.mode}, not ${mode}`;
 
 export const startsAt = (name: string) => (reply: Proposal) =>
   reply.route.origin.place?.name !== name && `does not start at ${name}`;

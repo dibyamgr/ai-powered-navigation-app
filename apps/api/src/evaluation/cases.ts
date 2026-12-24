@@ -20,6 +20,7 @@ import {
   neverSays,
   proposes,
   startsAt,
+  travels,
   visitsFor,
 } from './expectations';
 import type { Expectation } from './expectations';
@@ -114,6 +115,7 @@ const propose = (...refs: string[]): [string, object] => [
   {
     startRef: null,
     stops: refs.map((placeRef) => ({ placeRef, durationMinutes: null })),
+    travelMode: null,
     arriveByTime: null,
     arriveWithinMinutes: null,
     dropDeadline: false,
@@ -481,6 +483,36 @@ export const CASES: EvaluationCase[] = [
       {
         say: 'Take me to Spruce Library, and is street parking free there on Saturday?',
         expect: proposes(['Spruce Library'], admits(/parking/i)),
+      },
+    ],
+  },
+  {
+    id: 'E25',
+    title: 'Travel by bus',
+    kind: 'acceptance',
+    covers: 'FR-RTE-05',
+    expected: 'Plans the trip by bus',
+    needsQuestion: false,
+    offline: true,
+    turns: [
+      {
+        say: 'Take the bus to Spruce Library',
+        expect: proposes(['Spruce Library'], travels('transit')),
+      },
+    ],
+  },
+  {
+    id: 'E26',
+    title: 'Change to walking',
+    kind: 'unseen',
+    covers: 'FR-RTE-05',
+    expected: 'Keeps the stops and walks instead of driving',
+    needsQuestion: false,
+    turns: [
+      {
+        say: "Actually it's a nice day, I'd rather go on foot",
+        request: { stops: FUEL_THEN_LIBRARY },
+        expect: proposes(['Harbour Fuel', 'Spruce Library'], travels('walk')),
       },
     ],
   },
