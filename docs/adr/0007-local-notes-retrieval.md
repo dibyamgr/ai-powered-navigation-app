@@ -9,7 +9,7 @@ Drivers ask about parking rules, entrances and accessibility. A language model a
 
 ## Decision
 
-- Keep short passages in [`local-notes.ts`](../../apps/api/src/ai/retrieval/local-notes.ts), each with publisher, link, date and a freshness limit. Changes go through code review.
+- Keep short passages in [`local-notes.ts`](../../apps/api/src/ai/infrastructure/knowledge/local-notes.ts), each with publisher, link, date and a freshness limit. Changes go through code review.
 - Compare a question with the notes by meaning, using `text-embedding-3-small` and cosine similarity. The vectors are calculated once per start and held in memory.
 - Offer the model two tools: `search_notes` and `answer_question`. The model judges whether a note answers the question; code checks the evidence.
 - Code withholds the text of outdated notes, refuses unknown references and numbers that the cited notes do not contain, and uses a fixed text when nothing is cited.

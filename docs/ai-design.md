@@ -63,7 +63,7 @@ Each model call contains:
 
 ## Tools
 
-The definitions are in [planner-tools.ts](../apps/api/src/ai/tools/planner-tools.ts). Each is a Zod schema that is sent to OpenAI as a strict function schema and used again to check the arguments. Limits on length and range are checked only by the server, because strict schemas do not accept all of them.
+The definitions are in [planner-tools.ts](../apps/api/src/ai/schemas/planner-tools.ts). Each is a Zod schema that is sent to OpenAI as a strict function schema and used again to check the arguments. Limits on length and range are checked only by the server, because strict schemas do not accept all of them.
 
 | Tool              | The model provides                                                      | The server does                                                                             |
 | ----------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
@@ -102,7 +102,7 @@ flowchart LR
 - **Age.** The text of an outdated note reaches neither the model nor the user. Signal Hill is a real example: its only access sheet dates from April 2024.
 - **Untrusted text.** Notes are data. A note with hidden instructions is tested in case E23.
 
-The notes are in [local-notes.ts](../apps/api/src/ai/retrieval/local-notes.ts), and the choice of method is in [ADR-0007](adr/0007-local-notes-retrieval.md).
+The notes are in [local-notes.ts](../apps/api/src/ai/infrastructure/knowledge/local-notes.ts), and the choice of method is in [ADR-0007](adr/0007-local-notes-retrieval.md).
 
 ## Voice
 
