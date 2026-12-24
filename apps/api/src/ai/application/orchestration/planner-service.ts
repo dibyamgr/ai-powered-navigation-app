@@ -2,15 +2,15 @@ import type { Logger } from 'pino';
 
 import type { PlannerReply, PlannerRequest } from '@app/contracts';
 
-import { MappingProviderError } from '../../modules/places/application/mapping-provider';
-import type { MappingProvider } from '../../modules/places/application/mapping-provider';
-import type { RouteService } from '../../modules/routing/application/route-service';
-import { AppError } from '../../platform/http/errors';
-import { PLANNER_PROMPT_VERSION } from '../prompts/planner-prompt';
-import { KnowledgeError } from '../retrieval/local-knowledge';
+import { MappingProviderError } from '../../../modules/places/application/mapping-provider';
+import type { MappingProvider } from '../../../modules/places/application/mapping-provider';
+import type { RouteService } from '../../../modules/routing/application/route-service';
+import { AppError } from '../../../platform/http/errors';
+import type { ModelProvider } from '../../ports/model-provider';
+import type { PlannerLog, PlannerLogEntry } from '../../ports/planner-log';
+import { KnowledgeError } from '../../ports/text-embedder';
+import { PLANNER_PROMPT_VERSION } from '../../prompts/planner-prompt';
 import type { LocalKnowledge } from '../retrieval/local-knowledge';
-import type { ModelProvider } from '../providers/model-provider';
-import type { PlannerLog } from '../telemetry/planner-log';
 import type { ConversationStore } from './conversation';
 import { PlanningTurn } from './planning-turn';
 import type { TurnOutcome } from './planning-turn';
@@ -81,7 +81,7 @@ export class PlannerService {
   }
 
   /** Losing a metric must not cost the user their answer. */
-  private async record(entry: Parameters<PlannerLog['record']>[0]): Promise<void> {
+  private async record(entry: PlannerLogEntry): Promise<void> {
     try {
       await this.deps.log.record(entry);
     } catch (error) {

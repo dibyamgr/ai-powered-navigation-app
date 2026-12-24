@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { FakeModelProvider } from '../ai/providers/fake-model-provider';
-import { FakeTextEmbedder } from '../ai/retrieval/text-embedder';
+import { FakeModelProvider } from '../ai/testing/fake-model-provider';
+import { FakeTextEmbedder } from '../ai/testing/fake-text-embedder';
 import { createLogger } from '../platform/logging/logger';
 import { CASES } from './cases';
 import { summarize, toMarkdown } from './report';

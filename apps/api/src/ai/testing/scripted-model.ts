@@ -1,9 +1,4 @@
-import type {
-  ModelInput,
-  ModelProvider,
-  ModelReply,
-  ModelRequest,
-} from '../ai/providers/model-provider';
+import type { ModelInput, ModelProvider, ModelReply, ModelRequest } from '../ports/model-provider';
 
 export type Step = [tool: string, args: unknown][] | Error | 'hang';
 

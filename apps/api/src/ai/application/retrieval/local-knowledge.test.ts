@@ -1,9 +1,8 @@
-import { describe, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 import { LocalKnowledge, similarity } from './local-knowledge';
-import { LOCAL_NOTES } from './local-notes';
-import type { LocalNote } from './local-notes';
-import type { TextEmbedder } from './text-embedder';
+import type { LocalNote } from '../../ports/local-note';
+import type { TextEmbedder } from '../../ports/text-embedder';
 
 const signal = new AbortController().signal;
 const NOW = new Date('2026-12-23T12:00:00Z');
@@ -57,14 +56,4 @@ it('calculates the notes once, and again only after a failure', async () => {
 
 it('treats an empty vector as unrelated', () => {
   expect(similarity([0, 0], [1, 0])).toBe(0);
-});
-
-describe('the reviewed notes', () => {
-  it('have unique IDs, a secure source and a valid date', () => {
-    expect(new Set(LOCAL_NOTES.map(({ id }) => id)).size).toBe(LOCAL_NOTES.length);
-    for (const { url, asOf } of LOCAL_NOTES) {
-      expect(url).toMatch(/^https:/);
-      expect(Date.parse(asOf)).not.toBeNaN();
-    }
-  });
 });

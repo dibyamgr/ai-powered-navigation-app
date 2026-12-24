@@ -4,12 +4,13 @@ import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { TranscriptSchema } from '@app/contracts';
 
 import { createTestApi } from '../testing/test-api';
-import { ModelProviderError } from './providers/model-provider';
-import type { TranscriptionProvider } from './providers/transcription-provider';
+import { SpeechService } from './application/speech/speech-service';
+import { ModelProviderError } from './ports/model-provider';
+import type { TranscriptionProvider } from './ports/transcription-provider';
 
 const api = createTestApi();
 const transcribe = vi.fn<TranscriptionProvider['transcribe']>();
-const speech = { isSimulated: false, transcribe };
+const speech = new SpeechService({ isSimulated: false, transcribe });
 let cookie: string;
 
 beforeAll(api.migrate);

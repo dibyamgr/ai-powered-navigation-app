@@ -5,14 +5,13 @@ import type { Transcript } from '@app/contracts';
 
 import type { Authorize } from '../../modules/sessions/presentation/authorize';
 import { AppError } from '../../platform/http/errors';
-import type { TranscriptionProvider } from '../providers/transcription-provider';
+import type { SpeechService } from '../application/speech/speech-service';
 
-const TIMEOUT_MS = 10_000;
 /** Far more than the 30 seconds the web app records. */
 const MAX_AUDIO_SIZE = '1mb';
 
 /** The recording is held only for the length of the request and is never stored or logged. */
-export function createSpeechRouter(speech: TranscriptionProvider, authorize: Authorize): Router {
+export function createSpeechRouter(speech: SpeechService, authorize: Authorize): Router {
   const router = Router();
   router.post(
     '/',
@@ -27,9 +26,9 @@ export function createSpeechRouter(speech: TranscriptionProvider, authorize: Aut
       if (!Buffer.isBuffer(audio) || audio.length === 0 || !mediaType) {
         throw new AppError(400, 'VALIDATION_FAILED', 'The recording could not be read.');
       }
-      let text: string;
+      let transcript: Transcript;
       try {
-        text = await speech.transcribe({ audio, mediaType }, AbortSignal.timeout(TIMEOUT_MS));
+        transcript = await speech.transcribe({ audio, mediaType });
       } catch (error) {
         req.log.warn({ err: error }, 'transcription failed');
         throw new AppError(
@@ -38,8 +37,7 @@ export function createSpeechRouter(speech: TranscriptionProvider, authorize: Aut
           'Your words could not be written down. Try again, or type your request.',
         );
       }
-      const body: Transcript = { text, simulated: speech.isSimulated };
-      res.json(body);
+      res.json(transcript);
     },
   );
   return router;

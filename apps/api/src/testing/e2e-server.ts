@@ -1,6 +1,6 @@
-import { LocalKnowledge } from '../ai/retrieval/local-knowledge';
-import { LOCAL_NOTES } from '../ai/retrieval/local-notes';
-import { FakeTextEmbedder } from '../ai/retrieval/text-embedder';
+import { LocalKnowledge } from '../ai';
+import { LOCAL_NOTES } from '../ai/infrastructure/knowledge/local-notes';
+import { FakeTextEmbedder } from '../ai/testing/fake-text-embedder';
 import { FakeMappingProvider } from '../modules/places/infrastructure/fake-mapping-provider';
 import { createTestApi } from './test-api';
 

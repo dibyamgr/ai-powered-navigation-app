@@ -7,11 +7,12 @@ import type { Place, PlannerReply } from '@app/contracts';
 import { MappingProviderError } from '../modules/places/application/mapping-provider';
 import { FakeMappingProvider } from '../modules/places/infrastructure/fake-mapping-provider';
 import * as schema from '../platform/db/schema';
-import { ScriptedModel } from '../testing/scripted-model';
-import type { Step } from '../testing/scripted-model';
+import { ScriptedModel } from './testing/scripted-model';
+import type { Step } from './testing/scripted-model';
 import { createTestApi } from '../testing/test-api';
-import { ModelProviderError } from './providers/model-provider';
-import { KnowledgeError, LocalKnowledge } from './retrieval/local-knowledge';
+import { ModelProviderError } from './ports/model-provider';
+import { LocalKnowledge } from './application/retrieval/local-knowledge';
+import { KnowledgeError } from './ports/text-embedder';
 
 const api = createTestApi();
 const start = { lat: 47.5615, lng: -52.7126 };

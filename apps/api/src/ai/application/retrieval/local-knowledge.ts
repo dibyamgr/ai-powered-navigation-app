@@ -1,5 +1,5 @@
-import type { LocalNote } from './local-notes';
-import type { TextEmbedder } from './text-embedder';
+import type { LocalNote } from '../../ports/local-note';
+import type { TextEmbedder } from '../../ports/text-embedder';
 
 const MAX_NOTES = 4;
 const DAY_MS = 24 * 60 * 60_000;
@@ -8,14 +8,6 @@ const PREPARE_TIMEOUT_MS = 8_000;
 export interface FoundNote {
   note: LocalNote;
   isOutdated: boolean;
-}
-
-export class KnowledgeError extends Error {
-  /** `reason` is logged, so it must not contain the question. */
-  constructor(readonly reason: string) {
-    super('The local notes could not be searched.');
-    this.name = 'KnowledgeError';
-  }
 }
 
 /** Finds the reviewed notes whose meaning is closest to a question. */

@@ -3,10 +3,8 @@ import type { Express } from 'express';
 import helmet from 'helmet';
 import type { Logger } from 'pino';
 
-import type { PlannerService } from './ai/orchestrator/planner-service';
-import { createPlannerRouter } from './ai/presentation/planner-router';
-import { createSpeechRouter } from './ai/presentation/speech-router';
-import type { TranscriptionProvider } from './ai/providers/transcription-provider';
+import { createPlannerRouter, createSpeechRouter } from './ai';
+import type { PlannerService, SpeechService } from './ai';
 import { createHealthRouter } from './modules/health/health-router';
 import type { MappingProvider } from './modules/places/application/mapping-provider';
 import { createPlaceRouter } from './modules/places/presentation/place-router';
@@ -29,7 +27,7 @@ export interface AppDependencies {
   routes: RouteService;
   trips: TripService;
   planner: PlannerService;
-  speech: TranscriptionProvider;
+  speech: SpeechService;
   checkDatabase: () => Promise<unknown>;
   webOrigins: string[];
   secureCookies: boolean;

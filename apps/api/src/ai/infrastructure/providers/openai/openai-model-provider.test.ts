@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 
-import { PLANNER_TOOLS } from '../tools/planner-tools';
+import { PLANNER_TOOLS } from '../../../schemas/planner-tools';
 import { OpenAiModelProvider } from './openai-model-provider';
 
 const signal = new AbortController().signal;

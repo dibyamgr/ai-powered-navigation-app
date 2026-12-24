@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { PlannerRequestSchema } from '@app/contracts';
 
 import type { Authorize } from '../../modules/sessions/presentation/authorize';
-import type { PlannerService } from '../orchestrator/planner-service';
+import type { PlannerService } from '../application/orchestration/planner-service';
 
 export function createPlannerRouter(planner: PlannerService, authorize: Authorize): Router {
   const router = Router();

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
-import { KnowledgeError } from '../retrieval/local-knowledge';
-import type { TextEmbedder } from '../retrieval/text-embedder';
+import { KnowledgeError } from '../../../ports/text-embedder';
+import type { TextEmbedder } from '../../../ports/text-embedder';
 
 const EMBEDDINGS_URL = 'https://api.openai.com/v1/embeddings';
 const MODEL = 'text-embedding-3-small';

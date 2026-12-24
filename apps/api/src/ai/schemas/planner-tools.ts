@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { MAX_STOPS, StopCategorySchema } from '@app/contracts';
 
-import type { ToolCall, ToolDefinition } from '../providers/model-provider';
+import type { ToolCall, ToolDefinition } from '../ports/model-provider';
 
 const placeRef = z.string().regex(/^p\d{1,3}$/, 'must be a placeRef such as p1');
 

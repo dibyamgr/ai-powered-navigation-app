@@ -2,9 +2,9 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { PLANNER_PROMPT_VERSION } from '../ai/prompts/planner-prompt';
-import { OpenAiModelProvider } from '../ai/providers/openai-model-provider';
-import { OpenAiTextEmbedder } from '../ai/providers/openai-text-embedder';
+import { PLANNER_PROMPT_VERSION } from '../ai';
+import { OpenAiModelProvider } from '../ai/infrastructure/providers/openai/openai-model-provider';
+import { OpenAiTextEmbedder } from '../ai/infrastructure/providers/openai/openai-text-embedder';
 import { createLogger } from '../platform/logging/logger';
 import { CASES } from './cases';
 import { summarize, toMarkdown } from './report';

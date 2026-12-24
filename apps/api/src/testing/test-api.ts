@@ -5,15 +5,13 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import request from 'supertest';
 
-import { ConversationStore } from '../ai/orchestrator/conversation';
-import { PlannerService } from '../ai/orchestrator/planner-service';
-import { FakeModelProvider } from '../ai/providers/fake-model-provider';
-import type { ModelProvider } from '../ai/providers/model-provider';
-import { FakeTranscriptionProvider } from '../ai/providers/transcription-provider';
-import { LocalKnowledge } from '../ai/retrieval/local-knowledge';
-import { LOCAL_NOTES } from '../ai/retrieval/local-notes';
-import { FakeTextEmbedder } from '../ai/retrieval/text-embedder';
-import { DrizzlePlannerLog } from '../ai/telemetry/planner-log';
+import { ConversationStore, LocalKnowledge, PlannerService, SpeechService } from '../ai';
+import type { ModelProvider } from '../ai';
+import { LOCAL_NOTES } from '../ai/infrastructure/knowledge/local-notes';
+import { DrizzlePlannerLog } from '../ai/infrastructure/telemetry/drizzle-planner-log';
+import { FakeModelProvider } from '../ai/testing/fake-model-provider';
+import { FakeTextEmbedder } from '../ai/testing/fake-text-embedder';
+import { FakeTranscriptionProvider } from '../ai/testing/fake-transcription-provider';
 import { createApp } from '../app';
 import type { AppDependencies } from '../app';
 import type { MappingProvider } from '../modules/places/application/mapping-provider';
@@ -68,7 +66,7 @@ export function createTestApi() {
         timeoutMs,
         now: () => now,
       }),
-      speech: new FakeTranscriptionProvider(),
+      speech: new SpeechService(new FakeTranscriptionProvider()),
       trips: new TripService(new DrizzleTripRepository(db), maps.source),
       checkDatabase: () => Promise.resolve(),
       webOrigins: [WEB_ORIGIN],
