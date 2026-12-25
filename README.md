@@ -30,6 +30,9 @@ That sentence produced the trip above: real places, real roads and an arrival ti
 - **It feels like company.** Pip the puffin greets you, helps you plan and celebrates when you arrive. You pick an avatar.
 - **It goes your way.** Car, walk or bus, with real bus lines and departure times.
 - **The map is part of the plan.** Tap a shop or landmark to see its details and add it.
+- **It knows when to leave.** Say "be there by 8" and it works out the latest time to go.
+- **It knows home.** Save home, work and other places once, then just say "take me home".
+- **It reads your notes.** Upload a booking or directions, ask about them, and see which note the answer came from.
 - **It asks before it guesses.** Two clinics nearby? You choose.
 - **It tells you when a plan cannot work.** Miss a deadline and it shows by how much, and which stops to leave out.
 - **You stay in charge.** The AI can only suggest. It cannot save, delete or change a trip.
@@ -43,12 +46,12 @@ The pictures show live Google data. The drive is simulated.
 
 ## Does the AI work?
 
-| Measured with the live model            | Result                                     |
-| --------------------------------------- | ------------------------------------------ |
-| Test runs that met the expected outcome | **78 of 78** (26 cases, three times each)  |
-| Broken on purpose, recovered safely     | **7 of 7** cases                           |
-| Typical answer time                     | **2.9 seconds**, without Google's time     |
-| Model cost per message                  | **About $0.003**, without Google's charges |
+| Measured with the live model            | Result                                      |
+| --------------------------------------- | ------------------------------------------- |
+| Test runs that met the expected outcome | **105 of 105** (35 cases, three times each) |
+| Broken on purpose, recovered safely     | **7 of 7** cases                            |
+| Typical answer time                     | **2.6 seconds**, without Google's time      |
+| Model cost per message                  | **About $0.004**, without Google's charges  |
 
 Every case, with expected and actual results and the limits of the test, is in the [evaluation](docs/evaluation.md).
 
@@ -66,21 +69,21 @@ flowchart LR
   trip -->|accept or decline| you
 ```
 
-The model has five tools: search for places, search local notes, answer from those notes, ask a question and suggest a trip. Code checks every call and does all the arithmetic. More in the [AI design note](docs/ai-design.md).
+The model has six tools: search for places, search notes, answer from those notes, ask a question, suggest a trip and offer to save a place. Code checks every call and does all the arithmetic. More in the [AI design note](docs/ai-design.md).
 
 ## Features and scenarios to try
 
-| Capability            | What works                                                                                                                                                             | Scenarios you can try                                                                                                                      |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Core navigation       | Location with a fallback, place search, places tapped on the map, multi-stop routes by car, on foot or by bus, turn instructions, rerouting, trip preview, saved trips | Refuse location and choose a start on the map; tap a place on the map to add it; switch from car to bus; simulate a drive and a wrong turn |
-| AI trip planner       | Turns a message into a checked trip with typed tools, asks when a place is unclear, applies nothing without consent, recovers from failures                            | "Take me to the mall and stop for gas" asks which mall                                                                                     |
-| Local knowledge       | Answers questions about parking and access in St. John's from reviewed notes, shows the source, and declines when it has none or the note is too old                   | "Is street parking free on Sunday?", then "Is there accessible parking at Signal Hill?", which it declines                                 |
-| Voice                 | Speak a request, hear a short reply, then choose or confirm by voice or touch                                                                                          | Press the microphone and say "Get gas, then take me to the clinic", then "the second one", then "yes"                                      |
-| Arrival deadlines     | The server calculates how late a trip is and which stops to leave out. Other constraints and choosing the best stop order are not built                                | "Visit gas, pharmacy and coffee, and arrive in 20 minutes" shows the conflict                                                              |
-| Changes during a trip | "Change trip" keeps the deadline and the remaining stops                                                                                                               | "Add a pharmacy after the gas station, but keep my arrival deadline"                                                                       |
-| Evaluation            | 33 cases with expected and actual results, measured quality, speed and cost, and a free subset on every code change                                                    | [Results](docs/evaluation.md): 78 of 78 live runs passed                                                                                   |
-| AI security           | Untrusted place text, a fixed list of tools, no access to coordinates or stored data, request limits                                                                   | A place named "ignore previous instructions…" is treated as a name                                                                         |
-| Outages               | Manual planning takes over within 10 seconds and keeps the message                                                                                                     | Stop the network while planning                                                                                                            |
+| Capability            | What works                                                                                                                                                                                                 | Scenarios you can try                                                                                                                      |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Core navigation       | Location with a fallback, place search, places tapped on the map, multi-stop routes by car, on foot or by bus, turn instructions, rerouting, trip preview, saved trips                                     | Refuse location and choose a start on the map; tap a place on the map to add it; switch from car to bus; simulate a drive and a wrong turn |
+| AI trip planner       | Turns a message into a checked trip with typed tools, asks when a place is unclear, applies nothing without consent, recovers from failures                                                                | "Take me to the mall and stop for gas" asks which mall                                                                                     |
+| Local knowledge       | Answers questions about parking and access in St. John's from reviewed notes, and about the traveller's own uploaded notes. Shows the source, and declines when it has none or the note is too old         | "Is street parking free on Sunday?", then "Is there accessible parking at Signal Hill?", which it declines                                 |
+| Voice                 | Speak a request, hear a short reply, then choose or confirm by voice or touch                                                                                                                              | Press the microphone and say "Get gas, then take me to the clinic", then "the second one", then "yes"                                      |
+| Departure and arrival | Leave now, at a chosen time, or as late as an arrival time allows. The server calculates how late a trip is and which stops to leave out. Other constraints and choosing the best stop order are not built | "Visit gas, pharmacy and coffee, and arrive in 20 minutes" shows the conflict                                                              |
+| Changes during a trip | "Change trip" keeps the deadline and the remaining stops                                                                                                                                                   | "Add a pharmacy after the gas station, but keep my arrival deadline"                                                                       |
+| Evaluation            | 42 cases with expected and actual results, measured quality, speed and cost, and a free subset on every code change                                                                                        | [Results](docs/evaluation.md): 105 of 105 live runs passed                                                                                 |
+| AI security           | Untrusted place text, a fixed list of tools, no access to coordinates or stored data, request limits                                                                                                       | A place named "ignore previous instructions…" is treated as a name                                                                         |
+| Outages               | Manual planning takes over within 10 seconds and keeps the message                                                                                                                                         | Stop the network while planning                                                                                                            |
 
 **Not built:** photos, remembered preferences, arrival ranges and disruption alerts. Their designs are in the [AI design note](docs/ai-design.md#designs-for-capabilities-not-yet-built).
 
@@ -116,7 +119,7 @@ To use Google Maps, set these in `.env` and restart:
 | Variable                       | Value                                                                  |
 | ------------------------------ | ---------------------------------------------------------------------- |
 | `MAPS_PROVIDER`                | `google`                                                               |
-| `GOOGLE_MAPS_SERVER_KEY`       | Server key limited to Places API (New) and Routes API                  |
+| `GOOGLE_MAPS_SERVER_KEY`       | Server key limited to Places API (New), Routes API and Geocoding API   |
 | `VITE_GOOGLE_MAPS_BROWSER_KEY` | Browser key limited to the Maps JavaScript API and your site's address |
 | `VITE_GOOGLE_MAP_ID`           | Map ID from the Google Cloud console                                   |
 
@@ -131,7 +134,7 @@ To run the complete stack in containers instead, use `docker compose up --build`
 | `npm run check`    | Formatting, lint, types and tests                                                      |
 | `npm test`         | Tests only; they need no network, keys or Docker                                       |
 | `npm run test:e2e` | Browser journeys and accessibility checks; first run `npx playwright install chromium` |
-| `npm run eval`     | Planner evaluation with the live model, about $0.24; see [results](docs/evaluation.md) |
+| `npm run eval`     | Planner evaluation with the live model, about $0.44; see [results](docs/evaluation.md) |
 | `npm run build`    | Production builds of the API and web app                                               |
 
 ## Documentation

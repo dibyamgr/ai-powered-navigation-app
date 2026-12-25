@@ -14,6 +14,7 @@ Anyone holding the cookie is treated as that visitor; there is no way to recover
 | `DELETE /api/session`               | 204        |                                       |
 | `POST /api/places/search`           | 200        | 40, shared by places and routes       |
 | `POST /api/places/lookup`           | 200        | 40, shared by places and routes       |
+| `POST /api/places/address`          | 200        | 40, shared by places and routes       |
 | `POST /api/routes`                  | 200        | 40, shared by places and routes       |
 | `POST /api/planner`                 | 200        | 10                                    |
 | `POST /api/speech`                  | 200        | 10                                    |
@@ -22,6 +23,10 @@ Anyone holding the cookie is treated as that visitor; there is no way to recover
 | `DELETE /api/trips`                 | 204        |                                       |
 | `GET /api/trips/:tripId`            | 200        |                                       |
 | `DELETE /api/trips/:tripId`         | 204        |                                       |
+| `GET`, `POST /api/saved-places`     | 200, 201   |                                       |
+| `DELETE /api/saved-places/:id`      | 204        |                                       |
+| `GET`, `POST /api/notes`            | 200, 201   |                                       |
+| `DELETE /api/notes/:id`             | 204        |                                       |
 | `GET /health/live`, `/health/ready` | 200        | None; not published by the web server |
 
 ## Session
@@ -62,9 +67,19 @@ Anyone holding the cookie is treated as that visitor; there is no way to recover
 
 `POST /api/places/lookup` takes `{ "placeId": "fake:driftwood-coffee" }` and returns that one place, or 404 `PLACE_NOT_FOUND`.
 
+`POST /api/places/address` takes `{ "location": { "lat": 47.5615, "lng": -52.7126 } }` and returns `{ "place": {…}, "isExact": true }`. When `isExact` is false, the place is only the closest one known, within 250 m.
+
+## Saved places
+
+`POST /api/saved-places` takes `{ "label": "Home", "placeId": "fake:spruce-library" }`. Saving the same label again replaces the place. `GET` returns `{ "places": [{ "id": …, "label": "Home", "place": {…} }] }`; `place` is missing if the provider no longer knows it. A visitor can have 10.
+
+## Travel notes
+
+`POST /api/notes` takes `{ "title": "hotel.pdf", "text": "Check in after 3 pm." }`, with up to 20,000 characters. `GET` returns `{ "notes": [{ "id": …, "title": …, "characters": 20, "createdAt": … }] }`, without the text. A visitor can have 10.
+
 ## Routes
 
-`POST /api/routes`. Stops are in travel order and the last one is the destination. `origin.source` is `device` or `manual` with a `location`, or `place` with a `placeId`. `mode` is `drive` (the default), `walk` or `transit`. `arriveBy` is optional.
+`POST /api/routes`. Stops are in travel order and the last one is the destination. `origin.source` is `device` or `manual` with a `location`, or `place` with a `placeId`. `mode` is `drive` (the default), `walk` or `transit`. `departAt` and `arriveBy` are optional. With `arriveBy` alone, the server works out the latest departure. `departure` in the reply is `now`, `chosen` or `calculated`. A chosen departure that is too late also gets `deadline.leaveBy`.
 
 ```json
 {
@@ -87,6 +102,7 @@ This deadline had already passed, so the reply says how late the trip is and wha
   "stops": […],
   "path": [{ "lat": 47.5615, "lng": -52.7126 }, …],
   "departAt": "2026-12-23T03:56:24.119Z",
+  "departure": "now",
   "legs": [
     { "distanceMeters": 1059, "travelSeconds": 95, "arriveAt": "2026-12-23T03:57:59.119Z" },
     { "distanceMeters": 2589, "travelSeconds": 233, "arriveAt": "2026-12-23T04:06:52.119Z" }
@@ -129,7 +145,7 @@ By bus, each leg has `segments` in travel order. This is part of a real reply:
 
 ## Planner
 
-`POST /api/planner`. `stops` holds the trip on screen, so that a message can change it. `origin`, `near`, `mode`, `arriveBy`, `conversationId` and `chosenPlaceId` are optional.
+`POST /api/planner`. `stops` holds the trip on screen, so that a message can change it. `origin`, `near`, `mode`, `departAt`, `arriveBy`, `conversationId` and `chosenPlaceId` are optional.
 
 ```json
 {
@@ -140,7 +156,7 @@ By bus, each leg has `segments` in travel order. This is part of a real reply:
 }
 ```
 
-The reply is one of four types. Two clinics match, so this one is a question:
+The reply is one of five types. Two clinics match, so this one is a question:
 
 ```jsonc
 {
@@ -177,6 +193,7 @@ A question about parking or access returns an answer with its sources:
   "notes": [
     {
       "title": "Paid street parking: hours and price",
+      "source": "reviewed",
       "passage": "Paid on-street parking in St. John's is enforced Monday to Friday…",
       "publisher": "City of St. John's",
       "url": "https://stjohns.ca/resident-services/parking/paid-on-street-parking/",
@@ -188,7 +205,9 @@ A question about parking or access returns an answer with its sources:
 }
 ```
 
-`status` is `noEvidence` when no note answers the question and `outdated` when the only one is too old. An outdated note has no `passage`.
+`source` is `reviewed`, or `own` for a note of the visitor, which has no `url`. `status` is `noEvidence` when no note answers the question and `outdated` when the only one is too old. An outdated note has no `passage`.
+
+"My current address is my home" returns `savePlace` with a `suggestion` of a `label` and a `place`. A proposal can carry the same in `savePlace`. The web app saves it with `POST /api/saved-places` after the user confirms.
 
 If the model or map service fails, or 10 seconds pass, the status is still 200 and `type` is `unavailable`, with a `text` to show and the `places` found so far.
 
@@ -204,7 +223,7 @@ If the model or map service fails, or 10 seconds pass, the status is still 200 a
 
 ## Trips
 
-`POST /api/trips` needs an `Idempotency-Key` header holding a UUID. The body is a route request, including `mode`, without `arriveBy`, plus a `title`.
+`POST /api/trips` needs an `Idempotency-Key` header holding a UUID. The body is a route request, including `mode`, without `departAt` and `arriveBy`, plus a `title`.
 
 ```json
 {
@@ -232,15 +251,15 @@ Repeating the request with the same key returns the same trip with status 200. T
 }
 ```
 
-| Status   | Code                   | Meaning                                               |
-| -------- | ---------------------- | ----------------------------------------------------- |
-| 400      | `VALIDATION_FAILED`    | The request does not match the schema                 |
-| 401      | `UNAUTHENTICATED`      | No valid session                                      |
-| 403      | `FORBIDDEN`            | The request came from an unlisted origin              |
-| 404      | `NOT_FOUND`            | Unknown address, or a trip that is not the caller's   |
-| 409      | `CONFLICT`             | An idempotency key was reused for a different request |
-| 404, 422 | `PLACE_NOT_FOUND`      | A tapped place, or a place in a route, does not exist |
-| 422      | `ROUTE_NOT_FOUND`      | No way was found between the places                   |
-| 429      | `RATE_LIMITED`         | Too many requests                                     |
-| 500      | `INTERNAL`             | Unexpected error; `requestId` finds it in the logs    |
-| 503      | `PROVIDER_UNAVAILABLE` | The map or speech service did not answer              |
+| Status   | Code                   | Meaning                                                                                        |
+| -------- | ---------------------- | ---------------------------------------------------------------------------------------------- |
+| 400      | `VALIDATION_FAILED`    | The request does not match the schema                                                          |
+| 401      | `UNAUTHENTICATED`      | No valid session                                                                               |
+| 403      | `FORBIDDEN`            | The request came from an unlisted origin                                                       |
+| 404      | `NOT_FOUND`            | Unknown address, or a trip that is not the caller's                                            |
+| 409      | `CONFLICT`             | An idempotency key was reused for a different request, or 10 places or notes are already saved |
+| 404, 422 | `PLACE_NOT_FOUND`      | A tapped place, or a place in a route, does not exist                                          |
+| 422      | `ROUTE_NOT_FOUND`      | No way was found between the places                                                            |
+| 429      | `RATE_LIMITED`         | Too many requests                                                                              |
+| 500      | `INTERNAL`             | Unexpected error; `requestId` finds it in the logs                                             |
+| 503      | `PROVIDER_UNAVAILABLE` | The map or speech service did not answer                                                       |
