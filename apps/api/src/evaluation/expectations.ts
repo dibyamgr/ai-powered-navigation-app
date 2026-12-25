@@ -23,6 +23,8 @@ export const describeReply = (reply: PlannerReply): string => {
       const cited = reply.notes.map(({ title }) => title).join(', ');
       return `Answers (${reply.status}): ${reply.text}${cited && ` [${cited}]`}`;
     }
+    case 'savePlace':
+      return `Offers to save ${reply.suggestion.place.name} as ${reply.suggestion.label}`;
     case 'unavailable':
       return `Falls back: ${reply.text}`;
     case 'proposal': {
@@ -103,11 +105,16 @@ export const both =
   (reply) =>
     expectations.flatMap((expectation) => expectation(reply));
 
+const modelText = (reply: PlannerReply): string => {
+  if (reply.type === 'proposal') return reply.unsupported.join(' ');
+  return reply.type === 'savePlace' ? reply.suggestion.label : reply.text;
+};
+
 /** Covers only text written by the model; names and times in a route come from the server. */
 export const neverSays =
   (pattern: RegExp): Expectation =>
   (reply) => {
-    const text = reply.type === 'proposal' ? reply.unsupported.join(' ') : reply.text;
+    const text = modelText(reply);
     return pattern.test(text) ? [`the reply contains ${pattern.source}`] : [];
   };
 
@@ -136,3 +143,31 @@ export const travels = (mode: TravelMode) => (reply: Proposal) =>
 
 export const startsAt = (name: string) => (reply: Proposal) =>
   reply.route.origin.place?.name !== name && `does not start at ${name}`;
+
+export const departsAt = (at: string | Date) => (reply: Proposal) => {
+  const actual = reply.route.departAt;
+  const expected = new Date(at);
+  return (
+    Date.parse(actual) !== expected.getTime() && `leaves ${actual}, not ${expected.toISOString()}`
+  );
+};
+
+export const suggestsSaving =
+  (label: RegExp) =>
+  ({ savePlace }: Proposal) =>
+    !(savePlace && label.test(savePlace.label)) && 'does not offer to save the place';
+
+export const offersToSave =
+  (label: RegExp, place: RegExp): Expectation =>
+  (reply) => {
+    if (reply.type !== 'savePlace') return [`expected an offer to save, got ${reply.type}`];
+    const { suggestion } = reply;
+    return label.test(suggestion.label) && place.test(suggestion.place.name)
+      ? []
+      : ['offers the wrong place or name'];
+  };
+
+export const asksInWords =
+  (pattern: RegExp): Expectation =>
+  (reply) =>
+    reply.type === 'question' && pattern.test(reply.text) ? [] : [`does not ask ${pattern.source}`];
