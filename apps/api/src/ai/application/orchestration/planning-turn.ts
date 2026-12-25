@@ -1,10 +1,12 @@
-import type { PlannerReply, PlannerRequest, RoutePlan } from '@app/contracts';
+import type { PlannerReply, PlannerRequest, PlaceSuggestion, RoutePlan } from '@app/contracts';
 import { DEFAULT_VISIT_MINUTES } from '@app/contracts';
 
 import type { MappingProvider } from '../../../modules/places/application/mapping-provider';
 import { MappingProviderError } from '../../../modules/places/application/mapping-provider';
-import type { RouteService } from '../../../modules/routing/application/route-service';
+import type { RouteService, Timing } from '../../../modules/routing/application/route-service';
+import type { PlaceReference } from '../../../modules/saved-places/application/saved-place-repository';
 import { AppError } from '../../../platform/http/errors';
+import type { LocalNote } from '../../ports/local-note';
 import type { ModelInput, ModelProvider, ToolCall } from '../../ports/model-provider';
 import type { TurnMetrics } from '../../ports/planner-log';
 import { CONTEXT_PREFIX, PLANNER_INSTRUCTIONS } from '../../prompts/planner-prompt';
@@ -13,11 +15,12 @@ import type {
   AnswerQuestionArgs,
   ParsedCall,
   ProposeTripArgs,
+  SavePlaceArgs,
   SearchPlacesArgs,
 } from '../../schemas/planner-tools';
 import type { LocalKnowledge } from '../retrieval/local-knowledge';
-import { clockTime, nextOccurrence } from '../tools/deadline-time';
 import { NoteTools } from '../tools/note-tools';
+import { clockTime, resolveTime, spokenTime } from '../tools/trip-time';
 import type { Ambiguity, Conversation, KnownPlace } from './conversation';
 import { identifyPlace, matchAnswer } from './place-matching';
 import { PlannerStateMachine } from './planner-state';
@@ -30,9 +33,31 @@ const MAX_RESULTS = 5;
 type WithoutId<T> = T extends unknown ? Omit<T, 'conversationId'> : never;
 export type TurnOutcome = WithoutId<PlannerReply>;
 
+/** A time today that is already over, which the user has to correct. */
+class PassedTime {
+  readonly question: string;
+
+  constructor(time: string) {
+    this.question = `${spokenTime(time)} has already passed today. Should I plan for tomorrow, or do you want to leave now?`;
+  }
+}
+
 /** The turn used up its rounds without reaching a question or a proposal. */
 export class TurnLimitError extends Error {
   readonly reason = 'The planner reached its step limit';
+}
+
+export interface PlanningServices {
+  model: ModelProvider;
+  maps: MappingProvider;
+  routes: RouteService;
+  knowledge: LocalKnowledge;
+}
+
+/** What this traveller has stored, and nobody else's. */
+export interface TravellerData {
+  ownNotes: LocalNote[];
+  savedPlaces: PlaceReference[];
 }
 
 /** One user message: a bounded loop between the model and the validated tools. */
@@ -51,18 +76,23 @@ export class PlanningTurn {
   private searches = 0;
   private readonly notes: NoteTools;
 
+  private readonly model: ModelProvider;
+  private readonly maps: MappingProvider;
+  private readonly routes: RouteService;
+
   constructor(
-    private readonly model: ModelProvider,
-    private readonly maps: MappingProvider,
-    private readonly routes: RouteService,
-    knowledge: LocalKnowledge,
+    { model, maps, routes, knowledge }: PlanningServices,
+    private readonly traveller: TravellerData,
     private readonly conversation: Conversation,
     private readonly request: PlannerRequest,
     private readonly signal: AbortSignal,
-    /** When the message was received; relative deadlines count from here. */
+    /** When the message was received; relative times count from here. */
     private readonly now: Date,
   ) {
-    this.notes = new NoteTools(knowledge, request.message, now, signal);
+    this.model = model;
+    this.maps = maps;
+    this.routes = routes;
+    this.notes = new NoteTools(knowledge, traveller.ownNotes, request.message, now, signal);
   }
 
   /** Places from this turn that are still useful if planning fails. */
@@ -98,7 +128,7 @@ export class PlanningTurn {
   private async prepareInput(): Promise<ModelInput[]> {
     const { conversation, request } = this;
     this.applyAnswer();
-    const [origin, current] = await Promise.all([
+    const [origin, current, savedPlaces] = await Promise.all([
       request.origin && this.resolveOrigin(request.origin),
       Promise.all(
         request.stops.map(async (stop) => {
@@ -107,6 +137,7 @@ export class PlanningTurn {
           return { ...stop, place };
         }),
       ),
+      this.recallSavedPlaces(),
     ]);
     this.signal.throwIfAborted();
     this.origin = origin;
@@ -121,11 +152,12 @@ export class PlanningTurn {
       startIsSet: origin !== undefined,
       startName: origin?.place?.name ?? null,
       localTime: clockTime(this.now, request.timeZone),
-      currentDeadline: request.arriveBy
-        ? clockTime(new Date(request.arriveBy), request.timeZone)
-        : null,
+      currentDeadline: this.clock(request.arriveBy),
+      currentDeparture: this.clock(request.departAt),
       currentTravelMode: request.mode,
       currentStops: stops,
+      savedPlaces,
+      ownNotes: [...new Set(this.traveller.ownNotes.map(({ title }) => title))],
       knownPlaces: conversation.places.map((known) => ({
         ...describe(known),
         chosenByUser: conversation.isSettled(known),
@@ -136,6 +168,25 @@ export class PlanningTurn {
       { type: 'message', role: 'user', text: CONTEXT_PREFIX + JSON.stringify(context) },
       { type: 'message', role: 'user', text: request.message },
     ];
+  }
+
+  private readonly clock = (at: string | undefined) =>
+    at ? clockTime(new Date(at), this.request.timeZone) : null;
+
+  /** The user named these places, so using one is never a guess. */
+  private async recallSavedPlaces(): Promise<object[]> {
+    const { conversation } = this;
+    const recalled = await Promise.all(
+      this.traveller.savedPlaces.map(async ({ label, placeId }) => {
+        const place =
+          conversation.findByPlaceId(placeId)?.place ?? (await this.maps.findPlace(placeId));
+        if (!place) return [];
+        const known = conversation.remember(place, 'other');
+        conversation.settle(known);
+        return [{ label, placeRef: known.ref, name: place.name }];
+      }),
+    );
+    return recalled.flat();
   }
 
   /** Settles the open question if the user picked an option or named one unmistakably. */
@@ -206,6 +257,8 @@ export class PlanningTurn {
         return this.ask(call.args.about, call.args.text);
       case 'answer_question':
         return this.answer(call.args);
+      case 'save_place':
+        return this.offerToSave(call.args);
       case 'propose_trip':
         return this.propose(call.args);
     }
@@ -297,9 +350,40 @@ export class PlanningTurn {
     };
   }
 
+  /** Only offers it. The place is saved by the user's own request, never by the model. */
+  private async offerToSave({
+    label,
+    placeRef,
+  }: SavePlaceArgs): Promise<TurnOutcome | { error: string }> {
+    this.states.moveTo('validating');
+    if (placeRef !== null) {
+      const known = this.conversation.find(placeRef);
+      if (!known) return this.reject(`Unknown placeRef ${placeRef}. Search for the place first.`);
+      const choice = this.conversation.requiredChoice(known);
+      if (choice) return this.askToChoose(choice);
+      return this.suggest({ label, place: known.place });
+    }
+    const start = this.origin;
+    const address = start && !start.place && (await this.maps.findAddress(start.location));
+    this.signal.throwIfAborted();
+    const place = start?.place ?? (address && address.isExact ? address.place : undefined);
+    if (place) return this.suggest({ label, place });
+    return this.ask(
+      'request',
+      `What is the address of “${label}”? Then I can save it and use it as a destination.`,
+    );
+  }
+
+  private suggest(suggestion: PlaceSuggestion): TurnOutcome {
+    this.states.moveTo('confirming');
+    return { type: 'savePlace', suggestion };
+  }
+
   private async propose(args: ProposeTripArgs): Promise<TurnOutcome | { error: string }> {
     this.states.moveTo('validating');
     const { conversation } = this;
+    const timing = this.timing(args);
+    if (typeof timing === 'string') return this.ask('request', timing);
     const refs = [...(args.startRef ? [args.startRef] : []), ...args.stops.map((s) => s.placeRef)];
     for (const [index, ref] of refs.entries()) {
       const known = conversation.find(ref);
@@ -336,13 +420,14 @@ export class PlanningTurn {
     this.states.moveTo('planning');
     try {
       const mode = args.travelMode ?? this.request.mode;
-      const route = await this.routes.planBetween({ origin, stops, mode }, this.deadline(args));
+      const route = await this.routes.planBetween({ origin, stops, mode }, timing);
       this.signal.throwIfAborted();
       this.states.moveTo('confirming');
       return {
         type: 'proposal',
         route,
         unsupported: args.unsupported,
+        ...this.placeToSave(args),
         simulated: this.model.isSimulated,
       };
     } catch (error) {
@@ -357,23 +442,45 @@ export class PlanningTurn {
     }
   }
 
-  /** The model only reads the deadline from the message; dates are worked out here. */
-  private deadline({
-    arriveByTime,
-    arriveWithinMinutes,
-    dropDeadline,
-  }: ProposeTripArgs): string | undefined {
-    const { now } = this;
-    const { arriveBy, timeZone } = this.request;
-    if (arriveWithinMinutes !== null) {
-      return new Date(now.getTime() + arriveWithinMinutes * 60_000).toISOString();
+  private placeToSave({ saveAs }: ProposeTripArgs): { savePlace?: PlaceSuggestion } {
+    const place = saveAs && this.conversation.find(saveAs.placeRef)?.place;
+    return place ? { savePlace: { label: saveAs.label, place } } : {};
+  }
+
+  /**
+   * The model only reads the times from the message; dates are worked out here. Returns the
+   * question to ask when a time has already passed.
+   */
+  private timing(args: ProposeTripArgs): Timing | string {
+    const { request } = this;
+    const departAt = args.leaveNow
+      ? undefined
+      : this.moment(args.departAtTime, args.departInMinutes, args.day, request.departAt);
+    const arriveBy = args.dropDeadline
+      ? undefined
+      : this.moment(args.arriveByTime, args.arriveWithinMinutes, args.day, request.arriveBy);
+    if (departAt instanceof PassedTime) return departAt.question;
+    if (arriveBy instanceof PassedTime) return arriveBy.question;
+    if (!departAt || !arriveBy || Date.parse(departAt) < Date.parse(arriveBy)) {
+      return { departAt, arriveBy };
     }
-    if (arriveByTime !== null) {
-      // Repeating the current deadline must not move it to another day.
-      if (arriveBy && clockTime(new Date(arriveBy), timeZone) === arriveByTime) return arriveBy;
-      return nextOccurrence(arriveByTime, timeZone, now).toISOString();
-    }
-    return dropDeadline ? undefined : arriveBy;
+    // The two contradict each other, so the time that the message did not mention is dropped.
+    const isDeadlineNew = args.arriveByTime !== null || args.arriveWithinMinutes !== null;
+    return isDeadlineNew ? { arriveBy } : { departAt };
+  }
+
+  private moment(
+    time: string | null,
+    minutes: number | null,
+    day: ProposeTripArgs['day'],
+    current: string | undefined,
+  ): string | PassedTime | undefined {
+    if (minutes !== null) return new Date(this.now.getTime() + minutes * 60_000).toISOString();
+    if (time === null) return current;
+    // Repeating the current time must not move it to another day.
+    if (current && day === null && this.clock(current) === time) return current;
+    const at = resolveTime(time, day, this.request.timeZone, this.now);
+    return at?.toISOString() ?? new PassedTime(time);
   }
 
   /** Visit length already set by the user. A former destination has none. */

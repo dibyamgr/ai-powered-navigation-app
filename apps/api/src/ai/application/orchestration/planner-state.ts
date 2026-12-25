@@ -15,7 +15,15 @@ const TRANSITIONS: Record<PlannerState, readonly PlannerState[]> = {
   resolving: ['resolving', 'retrieving', 'validating', 'clarifying', 'failed'],
   retrieving: ['resolving', 'retrieving', 'validating', 'clarifying', 'answering', 'failed'],
   // A rejected proposal returns to the model, which can search again or correct it.
-  validating: ['resolving', 'retrieving', 'validating', 'planning', 'clarifying', 'failed'],
+  validating: [
+    'resolving',
+    'retrieving',
+    'validating',
+    'planning',
+    'clarifying',
+    'confirming',
+    'failed',
+  ],
   planning: ['confirming', 'clarifying', 'failed'],
   clarifying: [],
   confirming: [],

@@ -2,8 +2,10 @@ import type { Logger } from 'pino';
 
 import type { PlannerReply, PlannerRequest } from '@app/contracts';
 
+import type { NoteService } from '../../../modules/notes/application/note-service';
 import { MappingProviderError } from '../../../modules/places/application/mapping-provider';
 import type { MappingProvider } from '../../../modules/places/application/mapping-provider';
+import type { SavedPlaceService } from '../../../modules/saved-places/application/saved-place-service';
 import type { RouteService } from '../../../modules/routing/application/route-service';
 import { AppError } from '../../../platform/http/errors';
 import type { ModelProvider } from '../../ports/model-provider';
@@ -11,6 +13,7 @@ import type { PlannerLog, PlannerLogEntry } from '../../ports/planner-log';
 import { KnowledgeError } from '../../ports/text-embedder';
 import { PLANNER_PROMPT_VERSION } from '../../prompts/planner-prompt';
 import type { LocalKnowledge } from '../retrieval/local-knowledge';
+import { ownPassages } from '../retrieval/own-notes';
 import type { ConversationStore } from './conversation';
 import { PlanningTurn } from './planning-turn';
 import type { TurnOutcome } from './planning-turn';
@@ -26,6 +29,8 @@ export interface PlannerDependencies {
   maps: MappingProvider;
   routes: RouteService;
   knowledge: LocalKnowledge;
+  notes: Pick<NoteService, 'read'>;
+  savedPlaces: Pick<SavedPlaceService, 'references'>;
   conversations: ConversationStore;
   log: PlannerLog;
   logger: Logger;
@@ -44,11 +49,13 @@ export class PlannerService {
     const signal = AbortSignal.timeout(timeoutMs);
     const conversation = conversations.open(userId, request.conversationId);
     conversation.addMessage('user', request.message);
+    const [notes, savedPlaces] = await Promise.all([
+      this.deps.notes.read(userId),
+      this.deps.savedPlaces.references(userId),
+    ]);
     const turn = new PlanningTurn(
-      model,
-      maps,
-      routes,
-      knowledge,
+      { model, maps, routes, knowledge },
+      { ownNotes: ownPassages(notes), savedPlaces },
       conversation,
       request,
       signal,
@@ -121,6 +128,8 @@ function summarize(outcome: TurnOutcome): string {
       return outcome.status === 'answered'
         ? `Answered from notes: ${outcome.notes.map(({ title }) => title).join(', ')}.`
         : 'No current note answers the question.';
+    case 'savePlace':
+      return `Offered to save ${outcome.suggestion.place.name} as ${outcome.suggestion.label}.`;
     case 'unavailable':
       return 'Planning failed.';
   }

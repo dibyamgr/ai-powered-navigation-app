@@ -1,6 +1,7 @@
 import type { PlannerReply } from '@app/contracts';
 
 import type { AnswerQuestionArgs } from '../../schemas/planner-tools';
+import type { LocalNote } from '../../ports/local-note';
 import type { FoundNote, LocalKnowledge } from '../retrieval/local-knowledge';
 import { abstain, toNote, unsupportedNumber } from './note-answers';
 
@@ -16,6 +17,8 @@ export class NoteTools {
 
   constructor(
     private readonly knowledge: LocalKnowledge,
+    /** Passages of this traveller only. */
+    private readonly own: LocalNote[],
     private readonly message: string,
     private readonly now: Date,
     private readonly signal: AbortSignal,
@@ -26,15 +29,14 @@ export class NoteTools {
   ): Promise<{ status: string; notes?: object[] } | { error: string }> {
     if (this.searches >= MAX_SEARCHES) return { error: 'No more note searches are allowed.' };
     this.searches += 1;
-    const found = await this.knowledge.search(question, this.now, this.signal);
+    const found = await this.knowledge.search(question, this.now, this.signal, this.own);
     if (found.length === 0) return { status: 'nothing_found' };
     const notes = found.map((item) => {
       const known = this.found.findIndex(({ note }) => note.id === item.note.id);
       const position = known >= 0 ? known + 1 : this.found.push(item);
-      const { title, text, asOf } = item.note;
-      return item.isOutdated
-        ? { noteRef: `n${position}`, title, asOf, outdated: true }
-        : { noteRef: `n${position}`, title, asOf, text };
+      const { title, text, asOf, isOwn = false } = item.note;
+      const details = { noteRef: `n${position}`, title, asOf, addedByUser: isOwn };
+      return item.isOutdated ? { ...details, outdated: true } : { ...details, text };
     });
     return { status: 'found', notes };
   }

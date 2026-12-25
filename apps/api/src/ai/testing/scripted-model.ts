@@ -2,6 +2,26 @@ import type { ModelInput, ModelProvider, ModelReply, ModelRequest } from '../por
 
 export type Step = [tool: string, args: unknown][] | Error | 'hang';
 
+/** A complete `propose_trip` call, so that a test names only what matters to it. */
+export const proposeTrip = (refs: string[], options: object = {}): [string, object] => [
+  'propose_trip',
+  {
+    startRef: null,
+    stops: refs.map((placeRef) => ({ placeRef, durationMinutes: null })),
+    travelMode: null,
+    departAtTime: null,
+    departInMinutes: null,
+    leaveNow: false,
+    day: null,
+    arriveByTime: null,
+    arriveWithinMinutes: null,
+    dropDeadline: false,
+    saveAs: null,
+    unsupported: [],
+    ...options,
+  },
+];
+
 /** Plays back fixed tool calls, so that tests can make the model behave badly on purpose. */
 export class ScriptedModel implements ModelProvider {
   readonly model = 'scripted';

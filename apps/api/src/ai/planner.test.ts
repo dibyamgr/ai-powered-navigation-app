@@ -1,3 +1,4 @@
+import { desc } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -7,7 +8,7 @@ import type { Place, PlannerReply } from '@app/contracts';
 import { MappingProviderError } from '../modules/places/application/mapping-provider';
 import { FakeMappingProvider } from '../modules/places/infrastructure/fake-mapping-provider';
 import * as schema from '../platform/db/schema';
-import { ScriptedModel } from './testing/scripted-model';
+import { ScriptedModel, proposeTrip as propose } from './testing/scripted-model';
 import type { Step } from './testing/scripted-model';
 import { createTestApi } from '../testing/test-api';
 import { ModelProviderError } from './ports/model-provider';
@@ -27,20 +28,6 @@ const search = (query: string, options: object = {}): [string, object] => [
   { query, category: 'other', specific: true, nearRef: null, ...options },
 ];
 const anyFuel = search('fuel', { category: 'fuel', specific: false });
-const propose = (refs: string[], options: object = {}): [string, object] => [
-  'propose_trip',
-  {
-    startRef: null,
-    stops: refs.map((placeRef) => ({ placeRef, durationMinutes: null })),
-    travelMode: null,
-    arriveByTime: null,
-    arriveWithinMinutes: null,
-    dropDeadline: false,
-    unsupported: [],
-    ...options,
-  },
-];
-
 let cookie: string;
 type App = ReturnType<typeof api.buildApp>;
 const ask = async (app: App, body: object): Promise<PlannerReply> => {
@@ -166,7 +153,8 @@ describe('arrival deadlines', () => {
     const { app } = scripted([errands, [propose(threeStops, { arriveWithinMinutes: 600 })]], maps);
     const reply = await ask(app, { message: 'gas, pharmacy, Spruce Library in 10 hours' });
     expect(deadlineOf(reply)).toMatchObject({ alternatives: [] });
-    expect(computeRoute).toHaveBeenCalledTimes(1);
+    // The trip as if leaving now, and again at the suggested time.
+    expect(computeRoute).toHaveBeenCalledTimes(2);
   });
 
   it('keeps the current deadline through an edit until the user drops it', async () => {
@@ -190,6 +178,143 @@ describe('arrival deadlines', () => {
     const at = new Date(deadlineOf(reply)?.at ?? '');
     expect(at.toLocaleTimeString('en-GB', { timeZone: base.timeZone })).toBe('16:30:00');
   });
+});
+
+describe('times to leave', () => {
+  // The test clock shows 8:30 AM in St. John's.
+  const library: Step = [search('Spruce Library')];
+  const plan = async (options: object, body: object = {}) => {
+    const { app } = scripted([library, [propose(['p1'], options)]]);
+    return ask(app, { message: 'Spruce Library', ...body });
+  };
+  const timesOf = (reply: PlannerReply) =>
+    reply.type === 'proposal'
+      ? [reply.route.departure, reply.route.departAt, reply.route.deadline?.at]
+      : reply;
+
+  it('leaves when asked to, today or tomorrow', async () => {
+    expect(timesOf(await plan({ departAtTime: '20:00' }))).toEqual([
+      'chosen',
+      '2026-12-22T23:30:00.000Z',
+      undefined,
+    ]);
+    expect(timesOf(await plan({ departAtTime: '08:00', day: 'tomorrow' }))).toEqual([
+      'chosen',
+      '2026-12-23T11:30:00.000Z',
+      undefined,
+    ]);
+  });
+
+  it('asks instead of moving a time that has passed to tomorrow', async () => {
+    for (const time of [{ arriveByTime: '07:30' }, { departAtTime: '07:30' }]) {
+      expect(await plan(time)).toMatchObject({
+        type: 'question',
+        text: expect.stringContaining('7:30 AM has already passed today') as string,
+      });
+    }
+  });
+
+  it('keeps the chosen time through an edit, until the user leaves now', async () => {
+    const departAt = '2026-12-22T23:30:00.000Z';
+    expect(timesOf(await plan({}, { departAt }))).toEqual(['chosen', departAt, undefined]);
+    const now = timesOf(await plan({ leaveNow: true }, { departAt }));
+    expect(now).toEqual(['now', '2026-12-22T12:00:00.000Z', undefined]);
+  });
+
+  it('lets a new time replace an older one that contradicts it', async () => {
+    const arriveBy = '2026-12-22T21:30:00.000Z';
+    const reply = await plan({ departAtTime: '20:00' }, { arriveBy });
+    expect(timesOf(reply)).toEqual(['chosen', '2026-12-22T23:30:00.000Z', undefined]);
+  });
+});
+
+describe('places and notes of the traveller', () => {
+  const post = (path: string, body: object, app = api.buildApp()) =>
+    request(app).post(path).set('Cookie', cookie).send(body);
+  const homeAt = (placeId: string) => post('/api/saved-places', { label: 'Home', placeId });
+
+  it('uses a saved place without a search', async () => {
+    await homeAt('fake:north-clinic').expect(200);
+    const { app, model } = scripted([[propose(['p1'])]]);
+    expect(stopNames(await ask(app, { message: 'Take me home' }))).toEqual(['North Clinic']);
+    expect(JSON.stringify(model.requests[0]?.input)).toContain('\\"label\\":\\"Home\\"');
+  });
+
+  it('offers to save the current address, without saving it', async () => {
+    const { app } = scripted([[['save_place', { label: 'Home', placeRef: null }]]]);
+    expect(await ask(app, { message: 'My current address is my home' })).toMatchObject({
+      type: 'savePlace',
+      suggestion: { label: 'Home', place: { name: expect.stringContaining('Street') as string } },
+    });
+    expect(await api.db.$count(schema.savedPlaces)).toBe(0);
+  });
+
+  it('asks for the address when the exact one is not known', async () => {
+    const maps = new FakeMappingProvider();
+    const place = await maps.findPlace('fake:north-clinic');
+    if (!place) throw new Error('Sample place is missing');
+    vi.spyOn(maps, 'findAddress').mockResolvedValue({ place, isExact: false });
+    const { app } = scripted([[['save_place', { label: 'Home', placeRef: null }]]], maps);
+    expect(await ask(app, { message: 'This is my home' })).toMatchObject({
+      type: 'question',
+      text: expect.stringContaining('What is the address of “Home”?') as string,
+    });
+  });
+
+  it('plans to a new address and offers to keep it', async () => {
+    const saveAs = { label: 'Home', placeRef: 'p1' };
+    const { app } = scripted([[search('North Clinic')], [propose(['p1'], { saveAs })]]);
+    expect(await ask(app, { message: 'North Clinic' })).toMatchObject({
+      type: 'proposal',
+      savePlace: { label: 'Home', place: { name: 'North Clinic' } },
+    });
+  });
+
+  it('answers from an added note and names it, for its owner only', async () => {
+    const text = 'The key to the cabin is under the blue flowerpot.';
+    await post('/api/notes', { title: 'cabin.txt', text }).expect(201);
+    const steps = (): Step[] => [
+      [['search_notes', { question: 'Where is the key to the cabin?' }]],
+      [['answer_question', { text: 'Under the blue flowerpot.', noteRefs: ['n1'] }]],
+    ];
+    const message = 'Where is the cabin key?';
+    expect(await ask(scripted(steps()).app, { message })).toMatchObject({
+      status: 'answered',
+      notes: [{ source: 'own', title: 'cabin.txt', passage: text }],
+    });
+
+    ({ cookie } = await api.startSession());
+    const stranger = scripted(steps());
+    await ask(stranger.app, { message });
+    expect(stranger.model.resultsBefore(2)[0]).toContain('nothing_found');
+  });
+
+  it('does not rely on an added note after half a year', async () => {
+    const text = 'The key to the cabin is under the blue flowerpot.';
+    await post('/api/notes', { title: 'cabin.txt', text }).expect(201);
+    api.advance(200 * 24 * 60 * 60_000);
+    ({ cookie } = await moveNotesToNewSession());
+    const { app, model } = scripted([
+      [['search_notes', { question: 'Where is the key to the cabin?' }]],
+      [['answer_question', { text: 'Under the flowerpot.', noteRefs: ['n1'] }]],
+    ]);
+    const reply = await ask(app, { message: 'Where is the cabin key?' });
+    expect(reply).toMatchObject({ status: 'outdated', notes: [{ source: 'own' }] });
+    expect(model.resultsBefore(2)[0]).not.toContain('flowerpot');
+    expect(JSON.stringify(reply)).not.toContain('flowerpot');
+  });
+
+  /** Sessions end sooner than notes go out of date, so the note is given to a new visitor. */
+  async function moveNotesToNewSession() {
+    const session = await api.startSession();
+    const [latest] = await api.db
+      .select()
+      .from(schema.sessions)
+      .orderBy(desc(schema.sessions.expiresAt))
+      .limit(1);
+    await api.db.update(schema.userNotes).set({ userId: latest?.userId });
+    return session;
+  }
 });
 
 describe('ambiguous places', () => {
