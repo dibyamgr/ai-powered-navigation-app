@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { LatLngSchema } from './geo';
 import { PlaceSchema } from './place';
 import { RouteOriginSchema, RoutePlanSchema, RouteRequestSchema, RouteStopSchema } from './route';
+import { PlaceLabelSchema } from './saved-place';
 import { MAX_STOPS } from './trip-plan';
 
 function isTimeZone(value: string): boolean {
@@ -25,6 +26,7 @@ export const PlannerRequestSchema = z.object({
   near: LatLngSchema.optional(),
   /** Stops currently shown to the user, so that "add a pharmacy" edits them. */
   stops: z.array(RouteStopSchema).max(MAX_STOPS + 1),
+  departAt: RouteRequestSchema.shape.departAt,
   arriveBy: RouteRequestSchema.shape.arriveBy,
   mode: RouteRequestSchema.shape.mode,
   /** Needed to understand times such as "by 4:30". */
@@ -33,15 +35,21 @@ export const PlannerRequestSchema = z.object({
 
 const conversationId = z.uuid();
 
-/** Reviewed note that an answer relies on. */
+/** Note that an answer relies on. */
 export const NoteSchema = z.object({
+  /** A reviewed local note, or one that the traveller added. */
+  source: z.enum(['reviewed', 'own']),
   title: z.string(),
   /** Left out of an outdated note, so that it cannot be mistaken for current advice. */
   passage: z.string().optional(),
   publisher: z.string(),
-  url: z.url({ protocol: /^https$/ }),
+  /** Absent for the traveller's own notes. */
+  url: z.url({ protocol: /^https$/ }).optional(),
   asOf: z.iso.date(),
 });
+
+/** Something to remember, such as "Home". It is saved only when the user confirms it. */
+export const PlaceSuggestionSchema = z.object({ label: PlaceLabelSchema, place: PlaceSchema });
 
 export const PlannerReplySchema = z.discriminatedUnion('type', [
   z.object({
@@ -59,6 +67,7 @@ export const PlannerReplySchema = z.discriminatedUnion('type', [
     route: RoutePlanSchema,
     /** Parts of the request that the plan does not take into account. */
     unsupported: z.array(z.string()),
+    savePlace: PlaceSuggestionSchema.optional(),
     /** True when the offline rule-based planner produced this instead of a model. */
     simulated: z.boolean(),
   }),
@@ -72,6 +81,11 @@ export const PlannerReplySchema = z.discriminatedUnion('type', [
     simulated: z.boolean(),
   }),
   z.object({
+    type: z.literal('savePlace'),
+    conversationId,
+    suggestion: PlaceSuggestionSchema,
+  }),
+  z.object({
     type: z.literal('unavailable'),
     conversationId,
     text: z.string(),
@@ -81,5 +95,6 @@ export const PlannerReplySchema = z.discriminatedUnion('type', [
 ]);
 
 export type PlannerRequest = z.infer<typeof PlannerRequestSchema>;
+export type PlaceSuggestion = z.infer<typeof PlaceSuggestionSchema>;
 export type Note = z.infer<typeof NoteSchema>;
 export type PlannerReply = z.infer<typeof PlannerReplySchema>;

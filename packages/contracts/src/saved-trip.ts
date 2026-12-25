@@ -3,8 +3,8 @@ import { z } from 'zod';
 import { DataSourceSchema } from './place';
 import { RouteRequestSchema } from './route';
 
-/** A deadline belongs to one journey, so it is not kept with a trip that can be reused. */
-const ReusableRouteSchema = RouteRequestSchema.omit({ arriveBy: true });
+/** Times belong to one journey, so they are not kept with a trip that can be reused. */
+const ReusableRouteSchema = RouteRequestSchema.omit({ departAt: true, arriveBy: true });
 
 export const SaveTripRequestSchema = ReusableRouteSchema.extend({
   title: z.string().trim().min(1).max(80),

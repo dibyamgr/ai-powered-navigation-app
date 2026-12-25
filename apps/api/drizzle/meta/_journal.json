@@ -29,6 +29,13 @@
       "when": 1798083737626,
       "tag": "0003_travel_mode",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798238124981,
+      "tag": "0004_saved_places_and_notes",
+      "breakpoints": true
     }
   ]
 }

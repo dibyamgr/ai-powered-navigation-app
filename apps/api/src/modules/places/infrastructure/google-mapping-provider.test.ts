@@ -6,8 +6,8 @@ import { decodePolyline } from './polyline';
 const fetchMock = vi.fn<typeof fetch>();
 const maps = new GoogleMappingProvider('test-key', fetchMock);
 const reply = (body: unknown, status = 200) => Response.json(body, { status });
-const sentBody = () => {
-  const body = fetchMock.mock.calls[0]?.[1]?.body;
+const sentBody = (call = 0) => {
+  const body = fetchMock.mock.calls[call]?.[1]?.body;
   return typeof body === 'string' ? (JSON.parse(body) as unknown) : undefined;
 };
 
@@ -68,6 +68,53 @@ describe('places', () => {
   });
 });
 
+describe('addresses', () => {
+  const location = { lat: 47.5, lng: -52.7 };
+  const closest = {
+    places: [
+      {
+        id: 'near',
+        displayName: { text: 'The Rooms' },
+        formattedAddress: '9 Bonaventure Ave',
+        location: { latitude: 47.5, longitude: -52.7 },
+      },
+    ],
+  };
+
+  it('returns the street address at a point', async () => {
+    fetchMock.mockResolvedValue(
+      reply({
+        status: 'OK',
+        results: [
+          {
+            place_id: 'home',
+            formatted_address: "12 Example St, St. John's, NL",
+            geometry: { location },
+          },
+        ],
+      }),
+    );
+    expect(await maps.findAddress(location)).toMatchObject({
+      isExact: true,
+      place: { placeId: 'home', name: '12 Example St', openNow: 'unknown' },
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['the key may not use the Geocoding API', { status: 'REQUEST_DENIED', results: [] }],
+    ['the point has no address', { status: 'ZERO_RESULTS', results: [] }],
+  ])('names the closest place when %s', async (_case, answer) => {
+    fetchMock.mockResolvedValueOnce(reply(answer)).mockResolvedValueOnce(reply(closest));
+    expect(await maps.findAddress(location)).toMatchObject({
+      isExact: false,
+      place: { name: 'The Rooms' },
+    });
+    fetchMock.mockResolvedValueOnce(reply(answer)).mockResolvedValueOnce(reply({}));
+    expect(await maps.findAddress(location)).toBeUndefined();
+  });
+});
+
 describe('routes', () => {
   it('sends stops in order and converts the reply', async () => {
     fetchMock.mockResolvedValue(
@@ -116,6 +163,14 @@ describe('routes', () => {
       destination: { location: { latLng: { latitude: 3 } } },
       polylineQuality: 'HIGH_QUALITY',
     });
+  });
+
+  it('asks for the traffic of a later departure by car, but not of one that is now', async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(reply({})));
+    await maps.computeRoute(points, { mode: 'drive', departAt: new Date() });
+    expect(sentBody()).not.toHaveProperty('departureTime');
+    await maps.computeRoute(points, { mode: 'drive', departAt: new Date('2099-01-01T12:00:00Z') });
+    expect(sentBody(1)).toMatchObject({ departureTime: '2099-01-01T12:00:00.000Z' });
   });
 
   it('asks for a walk without a traffic preference', async () => {

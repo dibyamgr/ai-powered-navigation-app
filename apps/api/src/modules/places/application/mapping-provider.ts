@@ -1,4 +1,5 @@
 import type {
+  Address,
   DataSource,
   LatLng,
   Maneuver,
@@ -33,6 +34,8 @@ export interface MappingProvider {
   searchPlaces(query: string, near?: LatLng): Promise<Place[]>;
   /** Resolves to undefined when the provider does not know the ID. */
   findPlace(placeId: string): Promise<Place | undefined>;
+  /** The address at a point, or the closest place when the address itself is not available. */
+  findAddress(location: LatLng): Promise<Address | undefined>;
   /**
    * Resolves to undefined when no route connects the points in this mode. A bus route connects
    * exactly two points, because the next departure depends on the visit in between.

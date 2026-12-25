@@ -116,6 +116,35 @@ export const preferences = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.key] })],
 );
 
+/** Places that a visitor named, such as "Home". Holds references only, like a trip. */
+export const savedPlaces = pgTable(
+  'saved_places',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: ownerId(),
+    label: text('label').notNull(),
+    /** The label in lower case, so that "home" and "Home" are the same place. */
+    labelKey: text('label_key').notNull(),
+    placeId: text('place_id').notNull(),
+    placeSource: placeSource('place_source').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('saved_places_user_label_key').on(t.userId, t.labelKey)],
+);
+
+/** Notes that a visitor added for the assistant to answer from. */
+export const userNotes = pgTable(
+  'user_notes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: ownerId(),
+    title: text('title').notNull(),
+    text: text('text').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('user_notes_user_id_idx').on(t.userId)],
+);
+
 /** Redacted orchestration metrics. Free text and coordinates must not be stored here. */
 export const evaluationEvents = pgTable(
   'evaluation_events',
