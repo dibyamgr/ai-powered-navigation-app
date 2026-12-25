@@ -1,14 +1,17 @@
 import { expect, it } from 'vitest';
 
-import { describeSlack, nextClockTime, relaxedDeadline, toClockTime } from './deadline';
+import { atClockTime, dayOf, describeSlack, relaxedDeadline, toClockTime } from './deadline';
 
 const noon = new Date(2026, 11, 22, 12, 0, 30);
 
-it('takes a clock time as later today, or tomorrow once it has passed', () => {
-  expect(nextClockTime('16:30', noon)).toBe(new Date(2026, 11, 22, 16, 30).toISOString());
-  expect(nextClockTime('12:00', noon)).toBe(new Date(2026, 11, 23, 12, 0).toISOString());
-  expect(nextClockTime('', noon)).toBeUndefined();
+it('takes a clock time on the chosen day and never moves one that has passed', () => {
+  expect(atClockTime('16:30', 'today', noon)).toBe(new Date(2026, 11, 22, 16, 30).toISOString());
+  expect(atClockTime('12:00', 'today', noon)).toBeUndefined();
+  expect(atClockTime('12:00', 'tomorrow', noon)).toBe(new Date(2026, 11, 23, 12).toISOString());
+  expect(atClockTime('', 'today', noon)).toBeUndefined();
   expect(toClockTime(new Date(2026, 11, 22, 16, 30).toISOString())).toBe('16:30');
+  expect(dayOf(new Date(2026, 11, 22, 23, 59).toISOString(), noon)).toBe('today');
+  expect(dayOf(new Date(2026, 11, 23, 0, 0).toISOString(), noon)).toBe('tomorrow');
 });
 
 it('describes the time to spare or the delay', () => {

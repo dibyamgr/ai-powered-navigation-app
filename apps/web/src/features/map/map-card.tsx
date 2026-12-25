@@ -6,6 +6,7 @@ import type { LatLng, Place } from '@app/contracts';
 import { Button } from '../../components/button';
 import { ErrorNotice } from '../../components/error-notice';
 import { formatTime } from '../../lib/format';
+import { addressName, useAddress } from '../location/use-address';
 import { GoogleAttribution, PlaceFacts } from '../places/place-facts';
 import type { DraftStop } from '../trip/draft-stops';
 import { legColor } from '../trip/leg-colors';
@@ -24,25 +25,52 @@ interface MapCardProps {
 /** Card for whatever was tapped on the map and is not part of the trip yet. */
 export function MapCard({ selection, onClose, ...actions }: MapCardProps) {
   if (selection.type === 'point') {
-    return (
-      <Card label="Spot on the map" onClose={onClose}>
-        <p className="text-lg font-bold">This spot?</p>
-        <p className="text-ink-soft text-sm">
-          Start from here, or tap a shop or landmark to add it to the trip.
-        </p>
+    return <PointCard location={selection.location} onClose={onClose} {...actions} />;
+  }
+  return <PlaceCard placeId={selection.placeId} onClose={onClose} {...actions} />;
+}
+
+function PointCard({
+  location,
+  isTripFull,
+  onAdd,
+  onStartAtPoint,
+  onClose,
+}: Omit<MapCardProps, 'selection' | 'onStartAtPlace'> & { location: LatLng }) {
+  const address = useAddress(location);
+  return (
+    <Card label="Spot on the map" onClose={onClose}>
+      <p className="pr-10 text-lg leading-tight font-bold">
+        {address ? addressName(address) : 'This spot?'}
+      </p>
+      <p className="text-ink-soft text-sm">
+        {address?.place.address ?? 'Start from here, or tap a shop or landmark.'}
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {address?.isExact && (
+          <Button
+            disabled={isTripFull}
+            onClick={() => {
+              onAdd(address.place);
+            }}
+          >
+            <Plus aria-hidden size={18} />
+            Add to trip
+          </Button>
+        )}
         <Button
-          className="mt-3"
+          variant={address?.isExact ? 'secondary' : 'primary'}
           onClick={() => {
-            actions.onStartAtPoint(selection.location);
+            onStartAtPoint(location);
           }}
         >
           <MapPin aria-hidden size={18} />
           Start here
         </Button>
-      </Card>
-    );
-  }
-  return <PlaceCard placeId={selection.placeId} onClose={onClose} {...actions} />;
+      </div>
+      {address?.place.source === 'google' && <GoogleAttribution />}
+    </Card>
+  );
 }
 
 function PlaceCard({

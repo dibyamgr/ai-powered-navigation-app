@@ -34,6 +34,7 @@ const routeThrough = (from: LatLng, ...names: string[]): RoutePlan => {
     legs: names.map(() => ({ distanceMeters: 2000, travelSeconds: 200, arriveAt: '' })),
     path: points,
     departAt: '',
+    departure: 'now',
     distanceMeters: 2000 * names.length,
     travelSeconds: 200 * names.length,
     totalSeconds: 0,

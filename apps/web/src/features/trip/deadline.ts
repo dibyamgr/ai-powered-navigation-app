@@ -5,16 +5,23 @@ import { formatDuration, formatTime } from '../../lib/format';
 const STEP_MS = 5 * 60_000;
 /** Within this time a clock time is unambiguous without its day. */
 const HALF_DAY_MS = 12 * 60 * 60_000;
+/** A trip that should have started this long ago needs new times. */
+const OUTDATED_AFTER_MS = 5 * 60_000;
 
-/** The next moment at which the user's clock shows this HH:MM time. */
-export function nextClockTime(time: string, now = new Date()): string | undefined {
+export type Day = 'today' | 'tomorrow';
+
+/** This HH:MM on the given day of the user's calendar, or nothing when it has already passed. */
+export function atClockTime(time: string, day: Day, now = new Date()): string | undefined {
   const [hours, minutes] = time.split(':').map(Number);
   if (hours === undefined || minutes === undefined) return undefined;
   const at = new Date(now);
+  if (day === 'tomorrow') at.setDate(at.getDate() + 1);
   at.setHours(hours, minutes, 0, 0);
-  if (at <= now) at.setDate(at.getDate() + 1);
-  return at.toISOString();
+  return at > now ? at.toISOString() : undefined;
 }
+
+export const dayOf = (iso: string, now = new Date()): Day =>
+  new Date(iso).toDateString() === now.toDateString() ? 'today' : 'tomorrow';
 
 /** Value for a time input, in the user's own time zone. */
 export const toClockTime = (iso: string): string =>
@@ -47,3 +54,6 @@ export function removedNames(
   const names = removeStops.flatMap((index) => route.stops[index]?.place.name ?? []);
   return new Intl.ListFormat('en', { type: 'conjunction' }).format(names);
 }
+
+export const isOutdated = ({ departAt }: RoutePlan, now: Date): boolean =>
+  now.getTime() - Date.parse(departAt) > OUTDATED_AFTER_MS;

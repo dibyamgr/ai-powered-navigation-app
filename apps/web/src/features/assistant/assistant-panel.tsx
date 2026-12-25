@@ -1,8 +1,9 @@
 import { Send } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useId, useState } from 'react';
+import type { ReactNode } from 'react';
 
-import type { Place, PlannerReply, RoutePlan } from '@app/contracts';
+import type { Place, PlaceSuggestion, PlannerReply, RoutePlan } from '@app/contracts';
 
 import { Button } from '../../components/button';
 import { ErrorNotice } from '../../components/error-notice';
@@ -11,11 +12,14 @@ import { COMPANION_NAME, companionMessage, daypartAt } from '../companion/compan
 import { HarbourScene } from '../companion/harbour-scene';
 import { Puffin } from '../companion/puffin';
 import { GoogleAttribution } from '../places/place-facts';
+import { SavePlaceOffer } from '../saved-places/save-place-offer';
+import { useSavePlace } from '../saved-places/use-saved-places';
 import { Avatar } from '../traveller/avatar';
 import { TravellerPicker } from '../traveller/traveller-picker';
 import type { useTraveller } from '../traveller/use-traveller';
 import { DeadlineOptions, DeadlineStatus } from '../trip/deadline-notice';
 import type { TripRevision } from '../trip/deadline-notice';
+import { DepartureNotice } from '../trip/route-summary';
 import { StopNumber } from '../trip/stop-number';
 import { VoiceButton, VoiceStatus } from '../voice/voice-controls';
 import { useVoice } from '../voice/use-voice';
@@ -26,6 +30,7 @@ const MAX_LENGTH = 500;
 const EXAMPLES = [
   'Coffee, then a pharmacy',
   'Groceries, then home by 6 pm',
+  'This is my home',
   'Is street parking free on Sunday?',
 ];
 
@@ -53,7 +58,11 @@ export function AssistantPanel({
 }: AssistantPanelProps) {
   const inputId = useId();
   const { text, setText, send, reply, isPending, error } = assistant;
-  const voice = useVoice({ assistant, onAccept });
+  const saving = useSavePlace();
+  const savePlace = ({ label, place }: PlaceSuggestion) => {
+    saving.mutate({ label, placeId: place.placeId });
+  };
+  const voice = useVoice({ assistant, onAccept, onSavePlace: savePlace });
   const { traveller, update } = people;
   const [isChoosingAvatar, setIsChoosingAvatar] = useState(false);
   const hasStops = stopCount > 0;
@@ -149,8 +158,8 @@ export function AssistantPanel({
           </Button>
         </div>
         <p id={`${inputId}-hint`} className="text-ink-soft mt-1.5 text-sm">
-          {!hasStops && 'For example: get gas, then go to the Avalon Mall by 4:30. '}
-          Your message, voice and place names are processed by an AI service.
+          {!hasStops && 'Say when, too: “leave at 8” or “be there by 4:30”. '}
+          An AI service processes your words, places and notes.
         </p>
         {!hasStops && !reply && text === '' && (
           <ul aria-label="Examples" className="mt-3 flex flex-wrap gap-2">
@@ -191,6 +200,7 @@ export function AssistantPanel({
           <Reply
             reply={reply}
             hasStart={hasStart}
+            saving={saving}
             onSend={send}
             onDismiss={assistant.dismiss}
             onAccept={onAccept}
@@ -218,6 +228,7 @@ const TypingDots = () => (
 interface ReplyProps {
   reply: PlannerReply;
   hasStart: boolean;
+  saving: ReturnType<typeof useSavePlace>;
   onSend: (message: string, chosenPlaceId?: string) => void;
   onDismiss: () => void;
   onAccept: (route: RoutePlan) => void;
@@ -225,7 +236,16 @@ interface ReplyProps {
   onAddPlace: (place: Place) => void;
 }
 
-function Reply({ reply, hasStart, onSend, onDismiss, onAccept, onRevise, onAddPlace }: ReplyProps) {
+function Reply({
+  reply,
+  hasStart,
+  saving,
+  onSend,
+  onDismiss,
+  onAccept,
+  onRevise,
+  onAddPlace,
+}: ReplyProps) {
   switch (reply.type) {
     case 'question':
       return (
@@ -255,6 +275,9 @@ function Reply({ reply, hasStart, onSend, onDismiss, onAccept, onRevise, onAddPl
       return (
         <Proposal
           route={reply.route}
+          savePlace={
+            reply.savePlace && <SavePlaceOffer suggestion={reply.savePlace} saving={saving} />
+          }
           unsupported={reply.unsupported}
           isSimulated={reply.simulated}
           onAccept={onAccept}
@@ -264,6 +287,29 @@ function Reply({ reply, hasStart, onSend, onDismiss, onAccept, onRevise, onAddPl
       );
     case 'answer':
       return <NoteAnswer answer={reply} onDismiss={onDismiss} />;
+    case 'savePlace':
+      return (
+        <div
+          role="group"
+          aria-label="Place to save"
+          className="bg-ai-soft space-y-3 rounded-2xl p-4"
+        >
+          <SavePlaceOffer suggestion={reply.suggestion} saving={saving} />
+          <div className="flex flex-wrap gap-2">
+            <Button
+              onClick={() => {
+                onAddPlace(reply.suggestion.place);
+                onDismiss();
+              }}
+            >
+              Add as next stop
+            </Button>
+            <Button variant="quiet" onClick={onDismiss}>
+              Close
+            </Button>
+          </div>
+        </div>
+      );
     case 'unavailable':
       return (
         <div className="bg-ai-soft space-y-3 rounded-2xl p-4">
@@ -311,6 +357,8 @@ function PlaceOptions({ places, actionLabel, onSelect }: PlaceOptionsProps) {
 
 interface ProposalProps {
   route: RoutePlan;
+  /** Offer to remember a place that was named in the request. */
+  savePlace: ReactNode;
   unsupported: string[];
   isSimulated: boolean;
   onAccept: (route: RoutePlan) => void;
@@ -320,6 +368,7 @@ interface ProposalProps {
 
 function Proposal({
   route,
+  savePlace,
   unsupported,
   isSimulated,
   onAccept,
@@ -349,6 +398,7 @@ function Proposal({
         ))}
       </ol>
       {route.source === 'google' && <GoogleAttribution />}
+      <DepartureNotice route={route} />
       {route.deadline && <DeadlineStatus {...route.deadline} />}
       <DeadlineOptions
         route={route}
@@ -369,6 +419,7 @@ function Proposal({
       {isSimulated && (
         <p className="text-sm">Offline demo planner: it recognises only a few phrases.</p>
       )}
+      {savePlace}
       <div className="flex gap-2">
         <Button
           onClick={() => {

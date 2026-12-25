@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { TranscriptSchema } from '@app/contracts';
-import type { RoutePlan } from '@app/contracts';
+import type { PlaceSuggestion, RoutePlan } from '@app/contracts';
 
 import { apiRequest } from '../../lib/api-client';
 import type { useAssistant } from '../assistant/use-assistant';
@@ -16,13 +16,14 @@ export type VoiceStatus = 'idle' | 'starting' | 'listening' | 'transcribing' | '
 interface VoiceOptions {
   assistant: ReturnType<typeof useAssistant>;
   onAccept: (route: RoutePlan) => void;
+  onSavePlace: (suggestion: PlaceSuggestion) => void;
 }
 
 /**
  * Spoken conversation with the assistant. Words go through the same planner as typed text, and
  * replies are read aloud only when the request was spoken.
  */
-export function useVoice({ assistant, onAccept }: VoiceOptions) {
+export function useVoice({ assistant, onAccept, onSavePlace }: VoiceOptions) {
   const [status, setStatus] = useState<VoiceStatus>('idle');
   const [notice, setNotice] = useState<string>();
   const [isSimulated, setIsSimulated] = useState(false);
@@ -32,9 +33,9 @@ export function useVoice({ assistant, onAccept }: VoiceOptions) {
   const meter = useRef<HTMLSpanElement>(null);
 
   // Transcription takes a moment, so the answer is matched with what is on screen by then.
-  const latest = useRef({ assistant, onAccept });
+  const latest = useRef({ assistant, onAccept, onSavePlace });
   useEffect(() => {
-    latest.current = { assistant, onAccept };
+    latest.current = { assistant, onAccept, onSavePlace };
   });
   useEffect(() => {
     isMounted.current = true;
@@ -62,13 +63,14 @@ export function useVoice({ assistant, onAccept }: VoiceOptions) {
   };
 
   const handle = (words: string) => {
-    const { assistant, onAccept } = latest.current;
+    const { assistant, onAccept, onSavePlace } = latest.current;
     const { reply, send, setText, dismiss } = assistant;
-    if (reply?.type === 'proposal') {
+    if (reply?.type === 'proposal' || reply?.type === 'savePlace') {
       const decision = readDecision(words);
       if (decision === 'yes') {
-        onAccept(reply.route);
-        say('Done. Your trip is set.');
+        if (reply.type === 'proposal') onAccept(reply.route);
+        else onSavePlace(reply.suggestion);
+        say(reply.type === 'proposal' ? 'Done. Your trip is set.' : 'Okay, saving it.');
         return;
       }
       if (decision === 'no') {

@@ -1,12 +1,10 @@
-import { useState } from 'react';
-
 import type { TripSummary } from '@app/contracts';
 
 import { Button } from '../../components/button';
+import { ConfirmButton } from '../../components/confirm-button';
 import { ErrorNotice } from '../../components/error-notice';
 import { formatDate } from '../../lib/format';
-import { forgetTraveller } from '../traveller/use-traveller';
-import { useDeleteAllData, useDeleteTrips, useSavedTrips } from './use-saved-trips';
+import { useDeleteTrips, useSavedTrips } from './use-saved-trips';
 
 interface SavedTripsPanelProps {
   hasSession: boolean;
@@ -17,15 +15,11 @@ interface SavedTripsPanelProps {
 export function SavedTripsPanel({ hasSession, isOpening, onOpen }: SavedTripsPanelProps) {
   const { data, error } = useSavedTrips(hasSession);
   const remove = useDeleteTrips();
-  // Loading the page again clears the trip on screen and starts a new session.
-  const removeAll = useDeleteAllData(() => {
-    forgetTraveller();
-    window.location.reload();
-  });
   const trips = data?.trips ?? [];
 
   return (
-    <section aria-label="Saved trips" className="space-y-4">
+    <section aria-label="Saved trips" className="space-y-3">
+      <h3 className="font-bold">Saved trips</h3>
       {error && <ErrorNotice error={error} />}
       {remove.error && <ErrorNotice error={remove.error} />}
       {data && trips.length === 0 && (
@@ -80,79 +74,6 @@ export function SavedTripsPanel({ hasSession, isOpening, onOpen }: SavedTripsPan
           }}
         />
       )}
-      <section aria-labelledby="your-data" className="border-line space-y-3 border-t pt-5">
-        <h2 id="your-data" className="font-bold">
-          Your data
-        </h2>
-        <p className="text-ink-soft text-sm">
-          Saved trips belong to this browser. If you clear its cookies, you can no longer open them.
-          Trips are deleted after 90 days.
-        </p>
-        {removeAll.error && <ErrorNotice error={removeAll.error} />}
-        <ConfirmButton
-          label="Delete all my data"
-          confirmLabel="Delete everything"
-          disabled={!hasSession || removeAll.isPending}
-          onConfirm={() => {
-            removeAll.mutate();
-          }}
-        />
-      </section>
     </section>
-  );
-}
-
-interface ConfirmButtonProps {
-  label: string;
-  accessibleLabel?: string;
-  confirmLabel: string;
-  disabled: boolean;
-  onConfirm: () => void;
-}
-
-/** Deletion cannot be undone, so it takes a second, explicit press. */
-function ConfirmButton({
-  label,
-  accessibleLabel = label,
-  confirmLabel,
-  disabled,
-  onConfirm,
-}: ConfirmButtonProps) {
-  const [isAsking, setIsAsking] = useState(false);
-  if (!isAsking) {
-    return (
-      <Button
-        variant="secondary"
-        aria-label={accessibleLabel}
-        disabled={disabled}
-        onClick={() => {
-          setIsAsking(true);
-        }}
-      >
-        {label}
-      </Button>
-    );
-  }
-  return (
-    <div className="flex flex-wrap gap-2">
-      <Button
-        autoFocus
-        disabled={disabled}
-        onClick={() => {
-          setIsAsking(false);
-          onConfirm();
-        }}
-      >
-        {confirmLabel}
-      </Button>
-      <Button
-        variant="secondary"
-        onClick={() => {
-          setIsAsking(false);
-        }}
-      >
-        Keep
-      </Button>
-    </div>
   );
 }

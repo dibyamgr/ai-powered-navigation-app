@@ -50,7 +50,7 @@ export function AppHeader({ stage, hasRoute, onSelect }: AppHeaderProps) {
       <div className="flex justify-end md:flex-1">
         <button
           type="button"
-          aria-label="Saved trips"
+          aria-label="Saved"
           aria-current={stage === 'saved' ? 'page' : undefined}
           disabled={isDriving}
           onClick={() => {
@@ -59,7 +59,7 @@ export function AppHeader({ stage, hasRoute, onSelect }: AppHeaderProps) {
           className="bg-mist hover:bg-line aria-[current=page]:bg-route flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full text-sm font-semibold transition-colors disabled:opacity-45 aria-[current=page]:text-white md:px-4"
         >
           <Bookmark aria-hidden size={18} />
-          <span className="hidden md:inline">Saved trips</span>
+          <span className="hidden md:inline">Saved</span>
         </button>
       </div>
     </header>

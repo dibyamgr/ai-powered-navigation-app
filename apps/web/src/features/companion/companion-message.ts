@@ -59,15 +59,25 @@ export function companionMessage(moment: TripMoment): { text: string; mood: Mood
 const REPLY_MESSAGES: Record<PlannerReply['type'], { text: string; mood: Mood }> = {
   question: { text: 'Quick question before we go.', mood: 'idle' },
   proposal: { text: 'I made us a plan. What do you think?', mood: 'happy' },
-  answer: { text: 'Here’s what my local notes say.', mood: 'idle' },
+  answer: { text: 'Here’s what the notes say.', mood: 'happy' },
+  savePlace: { text: 'Shall I remember this place?', mood: 'happy' },
   unavailable: { text: 'Hmm, that didn’t work this time.', mood: 'worried' },
 };
 
-function describeRoute({ stops, legs, deadline }: RoutePlan): { text: string; mood: Mood } {
+function describeRoute({ stops, legs, deadline, departure, departAt }: RoutePlan): {
+  text: string;
+  mood: Mood;
+} {
   if (deadline && deadline.slackSeconds < 0) {
     return {
       text: `We’d be ${formatDuration(-deadline.slackSeconds)} late. Let’s fix that!`,
       mood: 'worried',
+    };
+  }
+  if (departure === 'calculated') {
+    return {
+      text: `No rush! Leave at ${formatTime(departAt)} and we’ll be there on time.`,
+      mood: 'happy',
     };
   }
   const destination = stops.at(-1)?.place.name;

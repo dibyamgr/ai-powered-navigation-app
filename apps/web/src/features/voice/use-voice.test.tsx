@@ -16,6 +16,7 @@ const route: RoutePlan = {
   legs: [],
   path: [],
   departAt: NOW,
+  departure: 'now',
   distanceMeters: 0,
   travelSeconds: 0,
   totalSeconds: 0,
@@ -35,19 +36,21 @@ const onAccept = vi.fn();
 const cancelRecording = vi.fn();
 let audio: Promise<Blob | undefined>;
 
+const onSavePlace = vi.fn();
 const createAssistant = (reply?: PlannerReply) => ({
   text: '',
   setText: vi.fn(),
   reply,
   send: vi.fn<ReturnType<typeof useAssistant>['send']>(),
   dismiss: vi.fn(),
+  reset: vi.fn(),
   error: null,
   isPending: false,
 });
 const listen = async (words: string, reply?: PlannerReply) => {
   vi.mocked(fetch).mockResolvedValue(Response.json({ text: words, simulated: false }));
   const assistant = createAssistant(reply);
-  const view = renderHook(() => useVoice({ assistant, onAccept }));
+  const view = renderHook(() => useVoice({ assistant, onAccept, onSavePlace }));
   await act(async () => {
     view.result.current.listen();
     await audio;
@@ -137,7 +140,7 @@ it('releases the microphone when the panel closes', async () => {
   audio = new Promise(() => undefined);
   vi.mocked(fetch).mockResolvedValue(Response.json({}));
   const assistant = createAssistant();
-  const { result, unmount } = renderHook(() => useVoice({ assistant, onAccept }));
+  const { result, unmount } = renderHook(() => useVoice({ assistant, onAccept, onSavePlace }));
   await act(async () => {
     result.current.listen();
     await Promise.resolve();

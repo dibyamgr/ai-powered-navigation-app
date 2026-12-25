@@ -8,17 +8,17 @@ import { apiRequest } from '../../lib/api-client';
 import { toRouteOrigin } from '../location/start-point';
 import type { StartPoint } from '../location/start-point';
 import { toRouteRequest } from '../trip/draft-stops';
-import type { DraftStop } from '../trip/draft-stops';
+import type { DraftStop, TripTiming } from '../trip/draft-stops';
 
 interface Trip {
   start: StartPoint | undefined;
   stops: DraftStop[];
-  arriveBy: string | undefined;
+  timing: TripTiming;
   mode: TravelMode;
   getNear: () => LatLng;
 }
 
-export function useAssistant({ start, stops, arriveBy, mode, getNear }: Trip) {
+export function useAssistant({ start, stops, timing, mode, getNear }: Trip) {
   const [text, setText] = useState('');
   const [reply, setReply] = useState<PlannerReply>();
   const [conversationId, setConversationId] = useState<string>();
@@ -45,7 +45,7 @@ export function useAssistant({ start, stops, arriveBy, mode, getNear }: Trip) {
       message,
       chosenPlaceId,
       conversationId,
-      arriveBy,
+      ...timing,
       mode,
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       near: getNear(),
@@ -68,6 +68,13 @@ export function useAssistant({ start, stops, arriveBy, mode, getNear }: Trip) {
     send,
     dismiss: () => {
       setReply(undefined);
+    },
+    /** Forgets the conversation, so that a new trip does not continue the last one. */
+    reset: () => {
+      setReply(undefined);
+      setText('');
+      setConversationId(undefined);
+      asking.reset();
     },
     error: asking.error,
     isPending: asking.isPending,

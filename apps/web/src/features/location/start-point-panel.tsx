@@ -18,8 +18,8 @@ interface StartPointPanelProps {
   onStartPicking: () => void;
   onConfirmPick: () => void;
   onCancelPick: () => void;
-  /** Address search, offered alongside the device and map options. */
-  search: ReactNode;
+  /** Saved places and address search, offered alongside the device and map options. */
+  places: ReactNode;
 }
 
 export function StartPointPanel({
@@ -29,7 +29,7 @@ export function StartPointPanel({
   onStartPicking,
   onConfirmPick,
   onCancelPick,
-  search,
+  places,
 }: StartPointPanelProps) {
   const isPending = request.status === 'pending';
   const failure = request.status === 'failed' ? request.reason : undefined;
@@ -63,7 +63,7 @@ export function StartPointPanel({
               Choose on map
             </Button>
           </div>
-          {search}
+          {places}
           {!failure && (
             <p className="text-ink-soft text-sm">
               Your location is used to plan routes from where you are. Your browser will ask for

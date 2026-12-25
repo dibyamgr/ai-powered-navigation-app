@@ -54,11 +54,14 @@ export function draftStopsReducer(stops: DraftStop[], action: DraftStopsAction):
   }
 }
 
+/** When to leave or arrive. Without either, the trip starts now. */
+export type TripTiming = Pick<RouteRequest, 'departAt' | 'arriveBy'>;
+
 export function toRouteRequest(
   start: StartPoint,
   stops: DraftStop[],
   mode: TravelMode,
-  arriveBy?: string,
+  { departAt, arriveBy }: TripTiming = {},
 ): RouteRequest {
   return {
     origin: toRouteOrigin(start),
@@ -68,6 +71,7 @@ export function toRouteRequest(
       // The journey ends on arrival, so a visit at the destination is not part of it.
       durationMinutes: index === stops.length - 1 ? 0 : durationMinutes,
     })),
+    departAt,
     arriveBy,
     mode,
   };

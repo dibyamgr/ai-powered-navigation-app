@@ -27,6 +27,7 @@ const route: RoutePlan = {
   legs: [{ distanceMeters: 1000, travelSeconds: 100, arriveAt: '' }],
   path: [START, CORNER, END],
   departAt: '',
+  departure: 'now',
   distanceMeters: 1000,
   travelSeconds: 100,
   totalSeconds: 100,
