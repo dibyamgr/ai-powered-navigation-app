@@ -7,7 +7,7 @@ One Vercel project serves the web app and, under `/api`, the API. Sharing one ad
 Any hosted PostgreSQL works. With Neon:
 
 1. Create a project and copy its connection string with connection pooling **off**. The API keeps its own pool and sets a `statement_timeout`, which does not fit a shared pooler.
-2. Run [hosted-roles.sql](../infra/postgres/hosted-roles.sql) in the SQL editor, with a password from `openssl rand -hex 24`. Do not create `nav_app` in the console, which would give it far more rights.
+2. Run [roles.sql](../infra/hosted-postgres/roles.sql) in the SQL editor, with a password from `openssl rand -hex 24`. Do not create `nav_app` in the console, which would give it far more rights.
 3. Create the tables as the owner. Repeat this after every new migration:
 
    ```bash
