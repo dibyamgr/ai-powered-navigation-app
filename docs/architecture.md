@@ -186,7 +186,7 @@ The planner model only reads times out of the message, as a clock time or a numb
 | An arrival time  | Calculates the latest departure that arrives five minutes early. Traffic differs by hour, so it asks for the route again, at most three times |
 | Both             | Keeps the departure. If the trip is late, it also reports when to leave instead                                                               |
 
-`departure` in the reply says which one applies: `now`, `chosen` or `calculated`. The server compares the calculated arrival with the deadline and reports the time left.
+`departure` in the reply says which one applies: `now`, `chosen` or `calculated`. Times and the way of travelling can be said or set with the controls, and the latest choice applies. A choice made while the planner waits for a time or shows a suggestion plans that trip again on the server, without the model. The server compares the calculated arrival with the deadline and reports the time left.
 
 ```mermaid
 flowchart LR

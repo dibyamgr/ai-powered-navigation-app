@@ -145,7 +145,7 @@ By bus, each leg has `segments` in travel order. This is part of a real reply:
 
 ## Planner
 
-`POST /api/planner`. `stops` holds the trip on screen, so that a message can change it. `origin`, `near`, `mode`, `departAt`, `arriveBy`, `conversationId` and `chosenPlaceId` are optional.
+`POST /api/planner`. `stops` holds the trip on screen, so that a message can change it. `origin`, `near`, `mode`, `departAt`, `arriveBy`, `conversationId`, `chosenPlaceId` and `isControlChange` are optional.
 
 ```json
 {
@@ -172,6 +172,14 @@ The reply is one of five types. Two clinics match, so this one is a question:
 ```
 
 Sending the answer with that `conversationId` and `chosenPlaceId` returns a proposal. Nothing is saved.
+
+A question with `about: "time"` means that the requested time has passed. Its `time` field holds the way of travelling understood so far and the suggested answers; an empty one means leaving now:
+
+```json
+{ "mode": "drive", "options": [{ "arriveBy": "2026-12-23T21:30:00.000Z" }, {}] }
+```
+
+To answer it, or to change the time or mode of a proposal, send the new `departAt`, `arriveBy` and `mode` with `isControlChange: true`. The server plans the same trip again without calling the model. If the conversation has expired, `message` is read like any other request.
 
 ```jsonc
 {

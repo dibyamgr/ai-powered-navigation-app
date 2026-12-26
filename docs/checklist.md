@@ -42,6 +42,7 @@ Single source of progress. A box is ticked only when the work is merged and its 
 - [x] Arrival deadline: typed or set by hand, checked by the server, kept while driving (FR-CON-02)
 - [x] Lateness and alternatives: leave out stops or move the deadline (FR-CON-03)
 - [x] Leave at a chosen time, latest departure for an arrival time, times that have passed (FR-CON-05..06)
+- [x] The latest time or mode applies, whether said or set by hand (FR-CON-07)
 - [ ] Other constraints: opening hours, maximum detour, accessible parking (FR-CON-01)
 - [ ] Ordering strategies and route comparison (FR-CON-04, FR-RTE-04)
 

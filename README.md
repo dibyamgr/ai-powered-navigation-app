@@ -48,9 +48,9 @@ The pictures show live Google data. The drive is simulated.
 
 | Measured with the live model            | Result                                      |
 | --------------------------------------- | ------------------------------------------- |
-| Test runs that met the expected outcome | **105 of 105** (35 cases, three times each) |
+| Test runs that met the expected outcome | **114 of 114** (38 cases, three times each) |
 | Broken on purpose, recovered safely     | **7 of 7** cases                            |
-| Typical answer time                     | **2.6 seconds**, without Google's time      |
+| Typical answer time                     | **2.9 seconds**, without Google's time      |
 | Model cost per message                  | **About $0.004**, without Google's charges  |
 
 Every case, with expected and actual results and the limits of the test, is in the [evaluation](docs/evaluation.md).
@@ -81,7 +81,7 @@ The model has six tools: search for places, search notes, answer from those note
 | Voice                 | Speak a request, hear a short reply, then choose or confirm by voice or touch                                                                                                                              | Press the microphone and say "Get gas, then take me to the clinic", then "the second one", then "yes"                                      |
 | Departure and arrival | Leave now, at a chosen time, or as late as an arrival time allows. The server calculates how late a trip is and which stops to leave out. Other constraints and choosing the best stop order are not built | "Visit gas, pharmacy and coffee, and arrive in 20 minutes" shows the conflict                                                              |
 | Changes during a trip | "Change trip" keeps the deadline and the remaining stops                                                                                                                                                   | "Add a pharmacy after the gas station, but keep my arrival deadline"                                                                       |
-| Evaluation            | 42 cases with expected and actual results, measured quality, speed and cost, and a free subset on every code change                                                                                        | [Results](docs/evaluation.md): 105 of 105 live runs passed                                                                                 |
+| Evaluation            | 45 cases with expected and actual results, measured quality, speed and cost, and a free subset on every code change                                                                                        | [Results](docs/evaluation.md): 114 of 114 live runs passed                                                                                 |
 | AI security           | Untrusted place text, a fixed list of tools, no access to coordinates or stored data, request limits                                                                                                       | A place named "ignore previous instructions…" is treated as a name                                                                         |
 | Outages               | Manual planning takes over within 10 seconds and keeps the message                                                                                                                                         | Stop the network while planning                                                                                                            |
 
@@ -134,7 +134,7 @@ To run the complete stack in containers instead, use `docker compose up --build`
 | `npm run check`    | Formatting, lint, types and tests                                                      |
 | `npm test`         | Tests only; they need no network, keys or Docker                                       |
 | `npm run test:e2e` | Browser journeys and accessibility checks; first run `npx playwright install chromium` |
-| `npm run eval`     | Planner evaluation with the live model, about $0.44; see [results](docs/evaluation.md) |
+| `npm run eval`     | Planner evaluation with the live model, about $0.50; see [results](docs/evaluation.md) |
 | `npm run build`    | Production builds of the API and web app                                               |
 
 ## Documentation

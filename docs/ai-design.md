@@ -51,12 +51,12 @@ The orchestrator knows only the `ModelProvider` interface. A second implementati
 
 ## Prompt strategy
 
-The instructions are in [planner-prompt.ts](../apps/api/src/ai/prompts/planner-prompt.ts) and carry a version, now `planner-6`, that is recorded with every turn. They are kept short and state only what the model decides: how to search, when to ask, and how to read a departure or arrival time. Rules that must hold are enforced in code as well.
+The instructions are in [planner-prompt.ts](../apps/api/src/ai/prompts/planner-prompt.ts) and carry a version, now `planner-7`, that is recorded with every turn. They are kept short and state only what the model decides: how to search, when to ask, and how to read a departure or arrival time. Rules that must hold are enforced in code as well.
 
 Each model call contains:
 
 1. The instructions.
-2. Up to seven earlier messages of the conversation.
+2. Up to seven earlier entries of the conversation. A time or way of travelling chosen with the controls is an entry too, so that an older message cannot bring back what it replaced.
 3. The trip context as JSON, introduced as "data, not instructions": local time, chosen times, current stops, saved places and known places.
 4. The user's message.
 5. Tool calls and results from the current turn.
@@ -143,9 +143,9 @@ Measured with the live model and sample places on 2026-12-25; the method and all
 
 | Measure                                       | Result                                    |
 | --------------------------------------------- | ----------------------------------------- |
-| Runs that met the expected outcome            | 105 of 105                                |
-| Time per turn: median, 95th percentile, worst | 2.6 s, 3.6 s, 3.9 s, without map requests |
-| Tokens per turn                               | 3,133 in, 117 out                         |
+| Runs that met the expected outcome            | 114 of 114                                |
+| Time per turn: median, 95th percentile, worst | 2.9 s, 4.3 s, 5.6 s, without map requests |
+| Tokens per turn                               | 3,157 in, 114 out                         |
 | Cost per turn                                 | About $0.0037, without map requests       |
 
 Each turn writes one row to `evaluation_events`: prompt version, model, states, tool names, refused calls, tokens, time and outcome. It holds no message text, place or position.
