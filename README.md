@@ -127,6 +127,8 @@ To use the AI planner, set `AI_PROVIDER=openai` and `OPENAI_API_KEY`. Messages a
 
 To run the complete stack in containers instead, use `docker compose up --build` and open http://localhost:8080.
 
+To try the API itself, open `/api/docs/` under either address. The [API reference](docs/api.md) has examples.
+
 ## Checks
 
 | Command            | Purpose                                                                                |

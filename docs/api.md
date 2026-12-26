@@ -2,32 +2,35 @@
 
 JSON over HTTPS, under the same address as the web app. The schemas in [`packages/contracts`](../packages/contracts/src) validate requests on the server and replies in the browser. The examples come from a local run with sample places; long replies are shortened with `…`.
 
+The running app also serves an interactive reference at `/api/docs/` (Swagger UI) and its OpenAPI 3.1 document at `/api/openapi.json`. Both are generated from the same schemas, and a test compares them with the routes that exist. Requests sent from that page are real: they use the visitor's own session and can cost money with live providers.
+
 ## Authentication
 
 There is no sign-in. `POST /api/session` creates an anonymous visitor and sets the `nav_session` cookie, which scripts cannot read. Every other endpoint needs it. The session ends 30 days after the last request. A browser must send an `Origin` that is listed in `WEB_ORIGIN` for any request that changes data.
 
 Anyone holding the cookie is treated as that visitor; there is no way to recover a lost one.
 
-| Endpoint                            | Success    | Limit per minute and IP address       |
-| ----------------------------------- | ---------- | ------------------------------------- |
-| `POST /api/session`                 | 201 or 200 | 120, shared by all endpoints          |
-| `DELETE /api/session`               | 204        |                                       |
-| `POST /api/places/search`           | 200        | 40, shared by places and routes       |
-| `POST /api/places/lookup`           | 200        | 40, shared by places and routes       |
-| `POST /api/places/address`          | 200        | 40, shared by places and routes       |
-| `POST /api/routes`                  | 200        | 40, shared by places and routes       |
-| `POST /api/planner`                 | 200        | 10                                    |
-| `POST /api/speech`                  | 200        | 10                                    |
-| `GET /api/trips`                    | 200        |                                       |
-| `POST /api/trips`                   | 201 or 200 |                                       |
-| `DELETE /api/trips`                 | 204        |                                       |
-| `GET /api/trips/:tripId`            | 200        |                                       |
-| `DELETE /api/trips/:tripId`         | 204        |                                       |
-| `GET`, `POST /api/saved-places`     | 200, 201   |                                       |
-| `DELETE /api/saved-places/:id`      | 204        |                                       |
-| `GET`, `POST /api/notes`            | 200, 201   |                                       |
-| `DELETE /api/notes/:id`             | 204        |                                       |
-| `GET /health/live`, `/health/ready` | 200        | None; not published by the web server |
+| Endpoint                              | Success    | Limit per minute and IP address       |
+| ------------------------------------- | ---------- | ------------------------------------- |
+| `POST /api/session`                   | 201 or 200 | 120, shared by all endpoints          |
+| `DELETE /api/session`                 | 204        |                                       |
+| `POST /api/places/search`             | 200        | 40, shared by places and routes       |
+| `POST /api/places/lookup`             | 200        | 40, shared by places and routes       |
+| `POST /api/places/address`            | 200        | 40, shared by places and routes       |
+| `POST /api/routes`                    | 200        | 40, shared by places and routes       |
+| `POST /api/planner`                   | 200        | 10                                    |
+| `POST /api/speech`                    | 200        | 10                                    |
+| `GET /api/trips`                      | 200        |                                       |
+| `POST /api/trips`                     | 201 or 200 |                                       |
+| `DELETE /api/trips`                   | 204        |                                       |
+| `GET /api/trips/:tripId`              | 200        |                                       |
+| `DELETE /api/trips/:tripId`           | 204        |                                       |
+| `GET`, `POST /api/saved-places`       | 200        |                                       |
+| `DELETE /api/saved-places/:id`        | 204        |                                       |
+| `GET`, `POST /api/notes`              | 200, 201   |                                       |
+| `DELETE /api/notes/:id`               | 204        |                                       |
+| `GET /api/docs/`, `/api/openapi.json` | 200        | No session needed                     |
+| `GET /health/live`, `/health/ready`   | 200        | None; not published by the web server |
 
 ## Session
 
