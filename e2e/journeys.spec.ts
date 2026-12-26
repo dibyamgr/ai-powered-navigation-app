@@ -113,7 +113,9 @@ test('answers a local question with its source, or declines', async ({ page }) =
 });
 
 test('works out when to leave, and asks about a time that has passed', async ({ page }) => {
-  await page.clock.setFixedTime(new Date('2026-12-25T18:43:00-03:30'));
+  // A day ahead of the server's clock, so that the server never sees the chosen time as past.
+  const day = new Date(Date.now() + 24 * 60 * 60_000).toISOString().slice(0, 10);
+  await page.clock.setFixedTime(new Date(`${day}T18:43:00-03:30`));
   await page.goto('/');
   await chooseStartOnMap(page);
   await button(page, 'Fuel').click();
