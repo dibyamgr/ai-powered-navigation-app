@@ -25,6 +25,7 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "check": "npm run format:check && npm run lint && npm run typecheck && npm test",
+    "map:build": "tsx scripts/build-offline-map.ts",
     "eval": "npm run eval --workspace @app/api --"
   },
   "scarfSettings": {

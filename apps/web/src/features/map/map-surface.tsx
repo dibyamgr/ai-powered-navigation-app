@@ -4,7 +4,7 @@ import type { LatLng, RoutePlan, StopCategory } from '@app/contracts';
 
 import type { AvatarId } from '../traveller/avatar';
 import { GoogleMapSurface } from './google-map-surface';
-import { SchematicMap } from './schematic-map';
+import { OfflineMap } from './offline-map';
 import type { MapSelection } from './use-map-selection';
 import type { VehicleSource } from './vehicle';
 
@@ -43,9 +43,9 @@ const apiKey = import.meta.env.VITE_GOOGLE_MAPS_BROWSER_KEY;
 const mapId = import.meta.env.VITE_GOOGLE_MAP_ID;
 
 /**
- * Uses Google Maps when configured and falls back to the schematic if it cannot load.
- * Google's terms forbid showing its places and routes on any other map, so the schematic
- * leaves them out.
+ * Uses Google Maps when configured and falls back to the offline map if it cannot load.
+ * Google's terms forbid showing its places and routes on any other map, so the
+ * offline map leaves them out.
  */
 export const MapSurface = memo(function MapSurface({
   hasGoogleContent,
@@ -65,7 +65,7 @@ export const MapSurface = memo(function MapSurface({
           }}
         />
       ) : (
-        <SchematicMap
+        <OfflineMap
           {...props}
           {...(hasGoogleContent && { stops: [], route: undefined, start: undefined })}
           isContentHidden={hasGoogleContent}

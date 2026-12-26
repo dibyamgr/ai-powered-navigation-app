@@ -5,3 +5,4 @@ package-lock.json
 drizzle/meta
 test-results
 docs/evaluation.md
+apps/web/src/features/map/st-johns-map.json

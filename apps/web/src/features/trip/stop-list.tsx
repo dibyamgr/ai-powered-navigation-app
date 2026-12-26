@@ -1,9 +1,9 @@
 import { ArrowDown, ArrowUp, X } from 'lucide-react';
 import { motion } from 'motion/react';
-import type { ReactNode } from 'react';
 
 import type { RoutePlan } from '@app/contracts';
 
+import { IconButton } from '../../components/icon-button';
 import { CATEGORY_ICONS } from './category-icons';
 import type { DraftStop, DraftStopsAction } from './draft-stops';
 import { StopNumber } from './stop-number';
@@ -147,22 +147,4 @@ const VisitLength = ({ name, minutes, onChange }: VisitLengthProps) => (
     />
     min
   </label>
-);
-
-interface IconButtonProps {
-  label: string;
-  disabled?: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}
-
-const IconButton = ({ label, children, ...props }: IconButtonProps) => (
-  <button
-    type="button"
-    aria-label={label}
-    className="text-ink-soft hover:text-ink grid size-11 place-items-center rounded-lg transition enabled:hover:scale-110 enabled:hover:bg-white disabled:opacity-25"
-    {...props}
-  >
-    {children}
-  </button>
 );

@@ -46,7 +46,7 @@ flowchart TB
 
 `@app/contracts` is compiled into both the web app and the API, so each side validates the same shapes.
 
-When Google Maps is not configured or fails to load, the web app shows a coordinate grid. The grid shows positions only and contains no road data.
+When Google Maps is not configured or fails to load, the web app shows an offline map of St. John's. It is a stored extract of OpenStreetMap streets, water and parks, rebuilt with `npm run map:build` and loaded only when needed. Sample routes on it are straight lines, not roads. Google's terms allow neither storing its map nor showing its places on another one, so Google results never appear there.
 
 ## Planning a route
 
