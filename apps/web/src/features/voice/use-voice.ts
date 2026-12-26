@@ -64,7 +64,13 @@ export function useVoice({ assistant, onAccept, onSavePlace }: VoiceOptions) {
 
   const handle = (words: string) => {
     const { assistant, onAccept, onSavePlace } = latest.current;
-    const { reply, send, setText, dismiss } = assistant;
+    const { reply, send, setText, dismiss, isChanging } = assistant;
+    // While the trip is planned again, "yes" could accept the times it had before.
+    if (isChanging) {
+      setText(words);
+      setNotice('I was still updating the trip. Say that again, or press Send.');
+      return;
+    }
     if (reply?.type === 'proposal' || reply?.type === 'savePlace') {
       const decision = readDecision(words);
       if (decision === 'yes') {

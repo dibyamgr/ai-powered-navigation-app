@@ -5,6 +5,7 @@ import { Button } from '../../components/button';
 import { formatTime } from '../../lib/format';
 import { atClockTime, dayOf, toClockTime } from './deadline';
 import type { Day } from './deadline';
+import { isSameTiming } from './draft-stops';
 import type { TripTiming } from './draft-stops';
 
 type Kind = 'now' | 'departAt' | 'arriveBy';
@@ -24,6 +25,7 @@ interface Entry {
 
 interface WhenFieldProps {
   timing: TripTiming;
+  isDisabled: boolean;
   onChange: (timing: TripTiming) => void;
 }
 
@@ -33,15 +35,12 @@ function toEntry({ departAt, arriveBy }: TripTiming): Entry {
   return { kind: departAt ? 'departAt' : 'arriveBy', day: dayOf(at), time: toClockTime(at) };
 }
 
-const isSame = (a: TripTiming, b: TripTiming) =>
-  a.departAt === b.departAt && a.arriveBy === b.arriveBy;
-
 /** When to leave or arrive. A time that has passed is reported, never moved to another day. */
-export function WhenField({ timing, onChange }: WhenFieldProps) {
+export function WhenField({ timing, isDisabled, onChange }: WhenFieldProps) {
   const id = useId();
   const [draft, setDraft] = useState<{ entry: Entry; sent: TripTiming }>();
   // The assistant can change the times too, and then what was typed here no longer applies.
-  const entry = draft && isSame(draft.sent, timing) ? draft.entry : toEntry(timing);
+  const entry = draft && isSameTiming(draft.sent, timing) ? draft.entry : toEntry(timing);
   const { kind, day, time } = entry;
   const hasPassed = kind !== 'now' && time !== '' && !atClockTime(time, day);
 
@@ -50,11 +49,11 @@ export function WhenField({ timing, onChange }: WhenFieldProps) {
     const at = next.kind === 'now' ? undefined : atClockTime(next.time, next.day);
     const sent = at ? { [next.kind]: at } : {};
     setDraft({ entry: next, sent });
-    if (!isSame(sent, timing)) onChange(sent);
+    if (!isSameTiming(sent, timing)) onChange(sent);
   };
 
   return (
-    <fieldset className="space-y-3">
+    <fieldset disabled={isDisabled} className="space-y-3">
       <legend className="sr-only">When are you going?</legend>
       <div className="border-line grid grid-cols-3 gap-1 rounded-2xl border bg-white p-1">
         {KINDS.map(({ kind: option, label }) => (

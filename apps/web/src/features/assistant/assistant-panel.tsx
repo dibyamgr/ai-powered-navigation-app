@@ -19,6 +19,8 @@ import { TravellerPicker } from '../traveller/traveller-picker';
 import type { useTraveller } from '../traveller/use-traveller';
 import { DeadlineOptions, DeadlineStatus } from '../trip/deadline-notice';
 import type { TripRevision } from '../trip/deadline-notice';
+import { describeTiming } from '../trip/deadline';
+import type { TripTiming } from '../trip/draft-stops';
 import { DepartureNotice } from '../trip/route-summary';
 import { StopNumber } from '../trip/stop-number';
 import { VoiceButton, VoiceStatus } from '../voice/voice-controls';
@@ -43,6 +45,7 @@ interface AssistantPanelProps {
   route: RoutePlan | undefined;
   onAccept: (route: RoutePlan) => void;
   onRevise: (route: RoutePlan, revision: TripRevision) => void;
+  onChooseTime: (timing: TripTiming) => void;
   onAddPlace: (place: Place) => void;
 }
 
@@ -54,6 +57,7 @@ export function AssistantPanel({
   route,
   onAccept,
   onRevise,
+  onChooseTime,
   onAddPlace,
 }: AssistantPanelProps) {
   const inputId = useId();
@@ -129,7 +133,7 @@ export function AssistantPanel({
         <label htmlFor={inputId} className="mb-1.5 block text-sm font-semibold">
           {hasStops ? 'What should change?' : 'Describe your trip'}
         </label>
-        <div className="border-ai/35 focus-within:border-ai hover:border-ai flex items-end gap-2 rounded-2xl border-[1.5px] bg-white p-2 transition-colors">
+        <div className="border-ai/35 focus-within:border-ai ring-ai has-[textarea:focus]:ring-1 hover:border-ai flex items-end gap-2 rounded-2xl border-[1.5px] bg-white p-2 transition-colors">
           <textarea
             id={inputId}
             aria-describedby={`${inputId}-hint`}
@@ -145,7 +149,7 @@ export function AssistantPanel({
               event.preventDefault();
               send(text);
             }}
-            className="min-w-0 flex-1 resize-none px-1.5 py-1 outline-none"
+            className="min-w-0 flex-1 resize-none px-1.5 py-1 outline-none!"
           />
           <VoiceButton voice={voice} isDisabled={isPending} />
           <Button
@@ -205,6 +209,8 @@ export function AssistantPanel({
             onDismiss={assistant.dismiss}
             onAccept={onAccept}
             onRevise={onRevise}
+            onChooseTime={onChooseTime}
+            isChanging={assistant.isChanging}
             onAddPlace={onAddPlace}
           />
         </motion.div>
@@ -233,6 +239,9 @@ interface ReplyProps {
   onDismiss: () => void;
   onAccept: (route: RoutePlan) => void;
   onRevise: (route: RoutePlan, revision: TripRevision) => void;
+  onChooseTime: (timing: TripTiming) => void;
+  /** The trip is being planned again after a change of its time or mode. */
+  isChanging: boolean;
   onAddPlace: (place: Place) => void;
 }
 
@@ -244,6 +253,8 @@ function Reply({
   onDismiss,
   onAccept,
   onRevise,
+  onChooseTime,
+  isChanging,
   onAddPlace,
 }: ReplyProps) {
   switch (reply.type) {
@@ -260,6 +271,24 @@ function Reply({
               onSend(place.name, place.placeId);
             }}
           />
+          {reply.time && (
+            <>
+              <div className="flex flex-wrap gap-2">
+                {reply.time.options.map((timing) => (
+                  <Button
+                    key={describeTiming(timing)}
+                    disabled={isChanging}
+                    onClick={() => {
+                      onChooseTime(timing);
+                    }}
+                  >
+                    {describeTiming(timing)}
+                  </Button>
+                ))}
+              </div>
+              <p className="text-sm">Or set another time below.</p>
+            </>
+          )}
           {reply.about === 'start' && hasStart && (
             <Button
               onClick={() => {
@@ -280,6 +309,7 @@ function Reply({
           }
           unsupported={reply.unsupported}
           isSimulated={reply.simulated}
+          isChanging={isChanging}
           onAccept={onAccept}
           onRevise={onRevise}
           onDismiss={onDismiss}
@@ -361,6 +391,7 @@ interface ProposalProps {
   savePlace: ReactNode;
   unsupported: string[];
   isSimulated: boolean;
+  isChanging: boolean;
   onAccept: (route: RoutePlan) => void;
   onRevise: (route: RoutePlan, revision: TripRevision) => void;
   onDismiss: () => void;
@@ -371,6 +402,7 @@ function Proposal({
   savePlace,
   unsupported,
   isSimulated,
+  isChanging,
   onAccept,
   onRevise,
   onDismiss,
@@ -402,6 +434,7 @@ function Proposal({
       {route.deadline && <DeadlineStatus {...route.deadline} />}
       <DeadlineOptions
         route={route}
+        isDisabled={isChanging}
         onRevise={(revision) => {
           onRevise(route, revision);
         }}
@@ -422,13 +455,14 @@ function Proposal({
       {savePlace}
       <div className="flex gap-2">
         <Button
+          disabled={isChanging}
           onClick={() => {
             onAccept(route);
           }}
         >
           Use this trip
         </Button>
-        <Button variant="quiet" onClick={onDismiss}>
+        <Button variant="quiet" disabled={isChanging} onClick={onDismiss}>
           Not now
         </Button>
       </div>

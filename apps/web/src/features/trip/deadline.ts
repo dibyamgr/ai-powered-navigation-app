@@ -1,6 +1,7 @@
 import type { DeadlineCheck, RoutePlan } from '@app/contracts';
 
 import { formatDuration, formatTime } from '../../lib/format';
+import type { TripTiming } from './draft-stops';
 
 const STEP_MS = 5 * 60_000;
 /** Within this time a clock time is unambiguous without its day. */
@@ -30,7 +31,20 @@ export const toClockTime = (iso: string): string =>
 export function formatDeadline(iso: string, now = new Date()): string {
   const at = new Date(iso);
   if (Math.abs(at.getTime() - now.getTime()) < HALF_DAY_MS) return formatTime(iso);
-  return `${at.toLocaleDateString([], { weekday: 'long' })} ${formatTime(iso)}`;
+  const tomorrow = new Date(now);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  if (at.toDateString() === now.toDateString()) return `${formatTime(iso)} today`;
+  if (at.toDateString() === tomorrow.toDateString()) return `${formatTime(iso)} tomorrow`;
+  return `${formatTime(iso)} on ${at.toLocaleDateString([], { weekday: 'long' })}`;
+}
+
+/** What was asked for, such as "Arrive by 6:00 PM". */
+export function describeTiming({ departAt, arriveBy }: TripTiming): string {
+  if (departAt && arriveBy) {
+    return `Leave at ${formatDeadline(departAt)}, arrive by ${formatDeadline(arriveBy)}`;
+  }
+  if (departAt) return `Leave at ${formatDeadline(departAt)}`;
+  return arriveBy ? `Arrive by ${formatDeadline(arriveBy)}` : 'Leave now';
 }
 
 export const describeSlack = (slackSeconds: number, at: string): string =>

@@ -17,7 +17,7 @@ export function ModePicker({ mode, isDisabled, onChange }: ModePickerProps) {
   const id = useId();
   return (
     <fieldset disabled={isDisabled}>
-      <legend className="mb-2 font-bold">How are we getting there?</legend>
+      <legend className="sr-only">How are we getting there?</legend>
       <div className="bg-mist grid grid-cols-3 gap-1 rounded-2xl p-1">
         {MODES.map((option) => {
           const { label, icon: Icon } = TRAVEL_MODES[option];

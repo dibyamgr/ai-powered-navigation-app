@@ -46,6 +46,9 @@ const createAssistant = (reply?: PlannerReply) => ({
   reset: vi.fn(),
   error: null,
   isPending: false,
+  isChanging: false,
+  settings: { timing: {}, mode: 'drive' as const },
+  changeSettings: vi.fn(),
 });
 const listen = async (words: string, reply?: PlannerReply) => {
   vi.mocked(fetch).mockResolvedValue(Response.json({ text: words, simulated: false }));

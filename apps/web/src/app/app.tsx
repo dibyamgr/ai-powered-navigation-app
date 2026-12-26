@@ -35,12 +35,12 @@ import { useSession } from '../features/session/use-session';
 import { DeadlineOptions, DeadlineStatus } from '../features/trip/deadline-notice';
 import type { TripRevision } from '../features/trip/deadline-notice';
 import { MAX_PLACES } from '../features/trip/draft-stops';
-import { ModePicker } from '../features/trip/mode-picker';
+import type { TripSettings } from '../features/trip/draft-stops';
 import { OutdatedTimes, RouteSummary } from '../features/trip/route-summary';
 import { StopList } from '../features/trip/stop-list';
+import { TripOptions } from '../features/trip/trip-options';
 import { useTraveller } from '../features/traveller/use-traveller';
 import { useTripPlanner } from '../features/trip/use-trip-planner';
-import { WhenField } from '../features/trip/when-field';
 import { ApiRequestError } from '../lib/api-client';
 import { formatTime } from '../lib/format';
 import { AppHeader } from './app-header';
@@ -121,13 +121,21 @@ export function App() {
   const assistant = useAssistant({
     start: start.point,
     stops,
-    timing: planner.timing,
-    mode: planner.mode,
+    settings: { timing: planner.timing, mode: planner.mode },
     getNear,
   });
 
   // Hides the actions of the current trip while its replacement awaits a decision.
   const isReviewing = assistant.reply?.type === 'proposal';
+  const isAskingForTime = assistant.reply?.type === 'question' && assistant.reply.about === 'time';
+
+  /** The controls act on what is being discussed: a suggestion, an open question or the trip. */
+  const changeSettings = (next: TripSettings) => {
+    // An answer is kept even if planning needs more details afterwards. A suggestion may still be
+    // declined, so the trip behind it stays as it is.
+    if (!isReviewing) planner.changeSettings(next);
+    if (isReviewing || isAskingForTime) assistant.changeSettings(next);
+  };
 
   /** Uses the start of a proposal, which is the current one unless the request named a place. */
   const adoptStart = (proposed: RoutePlan) => {
@@ -354,6 +362,9 @@ export function App() {
                           route={route}
                           onAccept={acceptProposal}
                           onRevise={reviseTrip}
+                          onChooseTime={(timing) => {
+                            changeSettings({ ...assistant.settings, timing });
+                          }}
                           onAddPlace={(place) => {
                             addAndShow(place);
                           }}
@@ -367,12 +378,12 @@ export function App() {
                       )}
                       {!isPicking && (
                         <section aria-label="Trip options" className="space-y-3">
-                          <ModePicker
-                            mode={planner.mode}
-                            isDisabled={planner.isPlanning}
-                            onChange={planner.changeMode}
+                          <TripOptions
+                            settings={assistant.settings}
+                            // A reply on its way was asked for with the settings shown.
+                            isDisabled={assistant.isPending && !assistant.isChanging}
+                            onChange={changeSettings}
                           />
-                          <WhenField timing={planner.timing} onChange={planner.changeTiming} />
                           {isLate && !isReviewing && (
                             <div ref={scrollIntoView}>
                               <DeadlineOptions

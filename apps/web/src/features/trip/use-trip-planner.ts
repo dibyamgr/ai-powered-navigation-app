@@ -7,23 +7,17 @@ import type { RoutePlan, RouteRequest, TravelMode } from '@app/contracts';
 import { apiRequest } from '../../lib/api-client';
 import type { StartPoint } from '../location/start-point';
 import type { TripRevision } from './deadline-notice';
-import { draftStopsReducer, toRouteRequest } from './draft-stops';
-import type { DraftStop, TripTiming } from './draft-stops';
+import { draftStopsReducer, isSameTiming, timingOf, toRouteRequest } from './draft-stops';
+import type { DraftStop, TripSettings, TripTiming } from './draft-stops';
 
 /** Typing a time changes it several times, so the route waits until the typing has stopped. */
-const TYPING_PAUSE_MS = 700;
+export const TYPING_PAUSE_MS = 700;
 
 export const fetchRoute = (body: RouteRequest) =>
   apiRequest('/api/routes', RoutePlanSchema, { method: 'POST', body });
 
 const isSameRequest = (a: RouteRequest | undefined, b: RouteRequest | undefined) =>
   a !== undefined && JSON.stringify(a) === JSON.stringify(b);
-
-/** The times that were asked for. A departure that the server worked out is not one of them. */
-export const timingOf = ({ departure, departAt, deadline }: RoutePlan): TripTiming => ({
-  departAt: departure === 'chosen' ? departAt : undefined,
-  arriveBy: deadline?.at,
-});
 
 export function useTripPlanner(start: StartPoint | undefined) {
   const [stops, dispatch] = useReducer(draftStopsReducer, []);
@@ -78,15 +72,14 @@ export function useTripPlanner(start: StartPoint | undefined) {
   };
 
   /** A route already on screen is calculated again; a trip still being put together is not. */
-  const changeMode = (next: TravelMode) => {
-    setMode(next);
-    if (!start || !route || next === mode) return;
-    planning.mutate(toRouteRequest(start, stops, next, timing));
-  };
-
-  const changeTiming = (next: TripTiming) => {
-    setTiming(next);
-    if (route || planning.isPending) setIsReplanDue(true);
+  const changeSettings = (next: TripSettings) => {
+    setTiming(next.timing);
+    setMode(next.mode);
+    if (!isSameTiming(next.timing, timing)) {
+      if (route || planning.isPending) setIsReplanDue(true);
+    } else if (start && route && next.mode !== mode && !isReplanDue) {
+      planning.mutate(toRouteRequest(start, stops, next.mode, timing));
+    }
   };
 
   return {
@@ -94,12 +87,11 @@ export function useTripPlanner(start: StartPoint | undefined) {
     dispatch,
     timing,
     setTiming,
-    changeTiming,
+    changeSettings,
     request,
     route,
     mode,
     setMode,
-    changeMode,
     error: isCurrent ? planning.error : null,
     isPlanning: planning.isPending || isReplanDue,
     planRoute: planning.mutateAsync,
