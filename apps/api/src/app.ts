@@ -5,6 +5,7 @@ import type { Logger } from 'pino';
 
 import { createPlannerRouter, createSpeechRouter } from './ai';
 import type { PlannerService, SpeechService } from './ai';
+import { createApiDocsRouter } from './api-docs/api-docs-router';
 import { createHealthRouter } from './modules/health/health-router';
 import type { NoteService } from './modules/notes/application/note-service';
 import { createNoteRouter } from './modules/notes/presentation/note-router';
@@ -75,6 +76,7 @@ export function createApp(deps: AppDependencies): Express {
   app.use('/api/saved-places', createSavedPlaceRouter(deps.savedPlaces, authorize));
   app.use('/api/notes', createNoteRouter(deps.notes, authorize));
   app.use('/api/trips', createTripRouter(deps.trips, authorize));
+  app.use('/api', createApiDocsRouter());
 
   app.use(notFoundHandler);
   app.use(errorHandler);

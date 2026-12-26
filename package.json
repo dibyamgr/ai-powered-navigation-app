@@ -27,6 +27,9 @@
     "check": "npm run format:check && npm run lint && npm run typecheck && npm test",
     "eval": "npm run eval --workspace @app/api --"
   },
+  "scarfSettings": {
+    "enabled": false
+  },
   "engines": {
     "node": "^22.12 || ^24"
   },
