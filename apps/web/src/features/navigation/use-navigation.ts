@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
 import { fetchRoute } from '../trip/use-trip-planner';
+import { keepActiveTrip } from './active-trip';
 import { NavigationSession } from './navigation-session';
 import type { NavigationState } from './navigation-state';
 
@@ -8,12 +9,13 @@ const isMotionReduced = () => window.matchMedia('(prefers-reduced-motion: reduce
 
 export function useNavigationSession(): NavigationSession {
   const [session] = useState(() => new NavigationSession(fetchRoute, isMotionReduced));
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    const stopKeeping = keepActiveTrip(session);
+    return () => {
+      stopKeeping();
       session.end();
-    },
-    [session],
-  );
+    };
+  }, [session]);
   return session;
 }
 

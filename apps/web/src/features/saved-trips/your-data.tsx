@@ -1,5 +1,6 @@
 import { ConfirmButton } from '../../components/confirm-button';
 import { ErrorNotice } from '../../components/error-notice';
+import { forgetActiveTrip } from '../navigation/active-trip';
 import { forgetTraveller } from '../traveller/use-traveller';
 import { useDeleteAllData } from './use-saved-trips';
 
@@ -7,6 +8,7 @@ export function YourData({ hasSession }: { hasSession: boolean }) {
   // Loading the page again clears the trip on screen and starts a new session.
   const removeAll = useDeleteAllData(() => {
     forgetTraveller();
+    forgetActiveTrip();
     window.location.reload();
   });
   return (

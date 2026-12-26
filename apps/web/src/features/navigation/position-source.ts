@@ -18,6 +18,8 @@ export interface PositionSource {
 }
 
 const PERMISSION_DENIED = 1;
+const NO_POSITION_MESSAGE =
+  'Your location could not be found. Check that location access is on, then try again.';
 
 export const devicePositionSource: PositionSource = {
   subscribe({ onFix, onFailure }) {
@@ -43,6 +45,27 @@ export const devicePositionSource: PositionSource = {
     };
   },
 };
+
+/** One position, for a request that needs to know where the traveller is now. */
+export const currentPosition = () =>
+  new Promise<Fix>((resolve, reject) => {
+    if (!('geolocation' in navigator)) {
+      reject(new Error(NO_POSITION_MESSAGE));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        resolve({
+          location: { lat: coords.latitude, lng: coords.longitude },
+          accuracyMeters: coords.accuracy,
+        });
+      },
+      () => {
+        reject(new Error(NO_POSITION_MESSAGE));
+      },
+      { enableHighAccuracy: true, maximumAge: 10_000, timeout: 15_000 },
+    );
+  });
 
 const TICK_MS = 500;
 /** Slower ways to travel are sped up more, so that a demonstration stays short. */

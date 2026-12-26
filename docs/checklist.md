@@ -52,7 +52,8 @@ Single source of progress. A box is ticked only when the work is merged and its 
 - [x] Off-route detection, recalculation, ETA refresh (FR-NAV-02..03)
 - [x] Simulated drive mode (FR-NAV-04)
 - [x] Smooth vehicle and camera movement without redrawing the interface
-- [ ] Drive with a real phone position
+- [x] Continue a trip after the phone closed the page (FR-NAV-07)
+- [ ] Drive a whole trip with a real phone position. First attempt on 2026-12-26: worked to the second stop, then the trip was lost while the phone was locked. Fixed since, to be repeated
 
 ## M6 Evaluation and hardening
 

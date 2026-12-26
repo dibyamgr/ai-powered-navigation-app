@@ -15,6 +15,7 @@ There are no accounts, and no names, emails or passwords. Each browser gets an a
 | Save request keys, to prevent duplicates          | Database                               | 1 day                                                 |
 | Conversation with the assistant                   | API memory                             | 30 minutes after the last message                     |
 | Live position during a trip                       | Browser memory                         | Until the trip ends                                   |
+| Trip under way: place IDs ahead, deadline         | Browser storage; no positions or names | Until the trip ends; not offered after 12 hours       |
 | Avatar and nickname                               | Browser storage; never sent            | Until "Delete all my data", or cleared in the browser |
 | Voice recording                                   | API memory                             | Until it is written down, 10 seconds at most          |
 | Caller's IP address, for rate limits              | API memory                             | About a minute                                        |

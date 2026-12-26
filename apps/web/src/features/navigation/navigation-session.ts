@@ -1,5 +1,6 @@
 import type { RoutePlan, RouteRequest } from '@app/contracts';
 
+import type { ActiveTrip } from './active-trip';
 import { navigationReducer } from './navigation-state';
 import type { NavigationAction, NavigationState } from './navigation-state';
 import { devicePositionSource, SimulatedDrive } from './position-source';
@@ -40,6 +41,11 @@ export class NavigationSession {
     this.begin(route, devicePositionSource);
   }
 
+  /** Goes on with a trip along a new route that covers only its remaining stops. */
+  resume(route: RoutePlan, { arriveBy, passedStops }: ActiveTrip): void {
+    this.begin(route, devicePositionSource, { arriveBy, passedStops });
+  }
+
   simulate(route: RoutePlan): void {
     this.drive = new SimulatedDrive(route);
     this.begin(route, this.drive);
@@ -65,13 +71,18 @@ export class NavigationSession {
     this.dispatch({ type: 'ended' });
   }
 
-  private begin(route: RoutePlan, source: PositionSource): void {
+  private begin(
+    route: RoutePlan,
+    source: PositionSource,
+    resumed?: Pick<ActiveTrip, 'arriveBy' | 'passedStops'>,
+  ): void {
     this.vehicle.reset(route);
     this.dispatch({
       type: 'started',
       route,
       at: Date.now(),
       isSimulated: this.drive !== undefined,
+      resumed,
     });
     this.stopWatching = source.subscribe({
       onFix: (fix) => {
