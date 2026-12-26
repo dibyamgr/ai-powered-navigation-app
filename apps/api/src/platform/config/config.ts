@@ -46,6 +46,16 @@ export interface Config {
   ai: { openAiKey: string | undefined; model: string; timeoutMs: number };
 }
 
+/**
+ * Fills in what Vercel already knows: the addresses of the deployment, and that its proxy sets the
+ * client IP. Values set by hand win.
+ */
+export function withVercelDefaults(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const hosts = [env.VERCEL_PROJECT_PRODUCTION_URL, env.VERCEL_BRANCH_URL, env.VERCEL_URL];
+  const origins = new Set(hosts.filter(Boolean).map((host) => `https://${host ?? ''}`));
+  return { WEB_ORIGIN: [...origins].join(','), TRUST_PROXY_HOPS: '1', ...env };
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv): Config {
   const result = EnvSchema.safeParse(env);
   if (!result.success) {

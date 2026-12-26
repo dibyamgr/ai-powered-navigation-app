@@ -40,7 +40,7 @@ export default tseslint.config(
     languageOptions: {
       globals: { ...globals.node },
       parserOptions: {
-        projectService: { allowDefaultProject: ['*.js'] },
+        projectService: { allowDefaultProject: ['*.js', 'api/*.js'] },
         tsconfigRootDir: import.meta.dirname,
       },
     },
