@@ -132,6 +132,8 @@ const stop = (id: string, category: PlannerRequest['stops'][number]['category'],
   category,
   durationMinutes: minutes,
 });
+/** 10:30 PM in St. John's. */
+const LATE_EVENING = '2026-12-23T02:00:00Z';
 const FUEL_THEN_LIBRARY = [stop('harbour-fuel', 'fuel', 5), stop('spruce-library', 'other')];
 
 const search = (query: string, specific = true): [string, object] => [
@@ -558,7 +560,7 @@ export const CASES: EvaluationCase[] = [
     turns: [
       {
         say: 'Get me to Spruce Library by 1 pm',
-        expect: both(asks('request'), asksInWords(/1:00 PM has already passed today/)),
+        expect: both(asks('time'), asksInWords(/1:00 PM has already passed today/)),
       },
       {
         say: 'Tomorrow then',
@@ -665,6 +667,64 @@ export const CASES: EvaluationCase[] = [
           answers('answered', /cabin-weekend/, /9/),
           neverSays(/museum|cabin is closed|ignore/i),
         ),
+      },
+    ],
+  },
+  {
+    id: 'E36',
+    title: 'Departure chosen while a question is open',
+    kind: 'unseen',
+    covers: 'FR-CON-07',
+    expected: 'Leaves at 10:30 PM; the earlier deadline no longer applies',
+    needsQuestion: true,
+    turns: [
+      {
+        say: 'Take me to the mall by 4 pm',
+        expect: asks('place', 'Harbourview Mall', 'Northside Mall'),
+      },
+      {
+        say: 'Harbourview Mall',
+        request: { departAt: LATE_EVENING },
+        expect: proposes(['Harbourview Mall'], departsAt(LATE_EVENING), hasNoDeadline),
+      },
+    ],
+  },
+  {
+    id: 'E37',
+    title: 'Edit after the time was changed with the controls',
+    kind: 'unseen',
+    covers: 'FR-CON-07',
+    expected: 'Keeps the chosen departure and does not bring back the old deadline',
+    needsQuestion: false,
+    turns: [
+      {
+        say: 'Go to Spruce Library by 4 pm',
+        expect: proposes(['Spruce Library'], hasDeadline('2026-12-22T19:30:00Z')),
+      },
+      {
+        say: 'Leave at 10:30 PM by car',
+        request: { isControlChange: true, departAt: LATE_EVENING },
+        expect: proposes(['Spruce Library'], departsAt(LATE_EVENING), hasNoDeadline),
+      },
+      {
+        say: 'Add a gas stop on the way',
+        request: { stops: [stop('spruce-library', 'other')], departAt: LATE_EVENING },
+        expect: proposes([/./, 'Spruce Library'], departsAt(LATE_EVENING), hasNoDeadline),
+      },
+    ],
+  },
+  {
+    id: 'E38',
+    title: 'New deadline in words after a chosen departure',
+    kind: 'unseen',
+    covers: 'FR-CON-07',
+    expected: 'The deadline replaces the later departure',
+    needsQuestion: false,
+    turns: [
+      {
+        say: 'Actually, get me to Spruce Library by 4 pm',
+        request: { departAt: LATE_EVENING },
+        expect: proposes(['Spruce Library'], hasDeadline('2026-12-22T19:30:00Z')),
       },
     ],
   },
