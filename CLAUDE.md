@@ -1,32 +1,123 @@
-# Development conventions
+# Project Development Guidelines
 
-## Layout
+## Project Overview
 
-- npm workspaces: `apps/web` (React + Vite), `apps/api` (Express), `packages/contracts` (shared Zod schemas).
-- API is a modular monolith: `src/modules/<name>/{domain,application,infrastructure,presentation}`.
-  AI code lives only in `apps/api/src/ai/` (providers, prompts, schemas, tools, orchestrator, retrieval, vision).
-- Web is feature-oriented: `src/features/<name>/`; shared UI in `src/components/`.
+Wayfinder AI is an intelligent navigation platform that combines
+natural-language trip planning, multimodal interaction, multi-stop
+routing and adaptive navigation.
 
-## Rules
+The system follows a core principle: AI proposes, deterministic
+services validate, and the user confirms consequential changes.
 
-- TypeScript strict; no `any`, no non-null assertions without a comment explaining the invariant.
-- Every HTTP boundary validates with a schema from `@app/contracts`; never trust model, provider or client data unvalidated.
-- External services (model, maps, speech, retrieval) are reached only through provider interfaces injected at the composition root. Each has a fake implementation used in tests.
-- The model never produces coordinates, travel times, distances or places: those come from provider tools and deterministic code.
-- Database access only through repositories using Drizzle (parameterized). No raw string SQL.
-- No secrets in code, logs or the web bundle. Only `VITE_`-prefixed, public restricted keys reach the browser.
-- Logs are structured and redacted; do not log precise coordinates, free-text requests or tokens.
+## Repository Structure
 
-## Quality
+- `apps/web`: React and Vite frontend.
+- `apps/api`: Node.js and Express backend.
+- `packages/contracts`: Shared types and Zod validation schemas.
+- `docs`: Technical documentation and architectural decisions.
 
-- `npm run check` (format, lint, typecheck, tests) must pass before a commit.
-- Unit tests sit next to the code (`*.test.ts`); API integration tests use Supertest; E2E uses Playwright with fake providers.
-- Commit messages: Conventional Commits, imperative, scoped (`feat(api): add trip repository`).
-- TypeScript is pinned to 6.0.x because typescript-eslint 8 does not yet support 7.x.
+The backend follows a modular monolith architecture with a dedicated
+AI layer.
 
-## Milestone workflow
+Backend modules follow these boundaries:
 
-- After every milestone, give a complete technical walkthrough in the chat, then wait for review and approval before starting the next one.
-- Cover: implementation summary, repository structure, code walkthrough, database, running the application, independent verification, technical concepts with interview questions, and milestone status.
-- Use the repository as the source of truth. Run the commands and tests first and report actual results, including failures and limitations.
-- Keep learning explanations in the chat; do not add documentation files for them.
+- `domain`: Business rules and domain models.
+- `application`: Use cases and service interfaces.
+- `infrastructure`: Persistence and external integrations.
+- `presentation`: Controllers and HTTP interfaces.
+
+AI code belongs in `apps/api/src/ai/`, which follows Ports and Adapters:
+
+- `presentation`: HTTP routes that call application services.
+- `application`: Orchestration, tool execution, retrieval and speech.
+- `ports`: Provider interfaces and contracts owned by the application.
+- `infrastructure`: Adapters for the ports. OpenAI code lives only in
+  `infrastructure/providers/openai/`.
+- `prompts` and `schemas`: Versioned instructions, tool definitions and
+  validation. Change the prompt version whenever either changes.
+- `testing`: Fake providers and test fixtures.
+
+Import the AI layer through its `index.ts`. Only the composition root,
+the evaluation and test setup import adapters and fakes directly. ESLint
+enforces these boundaries.
+
+The frontend follows a feature-oriented architecture with reusable
+shared components.
+
+## Engineering Conventions
+
+- Use TypeScript strict mode and avoid unsafe type assertions.
+- Prefer composition and dependency injection over unnecessary
+  inheritance.
+- Apply SOLID principles and appropriate design patterns without
+  introducing unnecessary abstractions.
+- Validate external inputs, API payloads, model outputs and provider
+  responses using appropriate Zod schemas.
+- Keep business logic independent of frameworks and external providers.
+- Access external services through typed provider interfaces.
+- Access PostgreSQL through repository implementations using Drizzle
+  and parameterized queries.
+- Use descriptive naming and comments that explain non-obvious decisions.
+- Create modules and abstractions only when justified by implementation needs.
+- Keep dependencies compatible and reproducible through the lockfile.
+
+## AI and Security
+
+- The model proposes actions; backend services validate and execute them.
+- Geographic data, distances, travel times and route feasibility
+  must come from trusted providers or deterministic calculations.
+- Use schema-constrained outputs, allow-listed tools, bounded retries
+  and explicit confirmation for consequential changes.
+- Treat model responses and external content as untrusted data.
+- Keep privileged operations and credentials server-side.
+- Never expose secrets or sensitive user information in logs.
+- Restrict public browser API keys appropriately.
+- Minimize location-data collection and enforce ownership checks.
+
+## Frontend and User Experience
+
+- Maintain a consistent, responsive and accessible design system.
+- Separate presentation, animation and navigation business logic.
+- Prioritize immersive interaction during planning and journey previews.
+- Keep active navigation clear, performant and distraction-free.
+- Profile performance before introducing computationally expensive effects.
+- Clearly distinguish verified, estimated and simulated information.
+
+## Testing and Quality
+
+- Run `npm run check` before committing changes.
+- Use unit tests for domain logic and deterministic calculations.
+- Use Supertest for API integration tests.
+- Use Playwright for critical user journeys.
+- Prefer deterministic fake providers in automated tests.
+- Verify acceptance criteria and report actual test results.
+- Use Conventional Commits with meaningful, atomic changes.
+
+## Documentation
+
+Maintain concise and accurate documentation covering:
+
+- Product requirements and acceptance criteria.
+- System architecture and data flows.
+- Significant architectural decisions.
+- AI orchestration and provider integration.
+- Database schema and API contracts.
+- Security and privacy controls.
+- Testing, evaluation and deployment.
+- Known limitations.
+
+Documentation must reflect actual implementation and distinguish
+completed functionality from proposed designs.
+
+## Development Workflow
+
+1. Review requirements and the existing implementation.
+2. Confirm the scope and acceptance criteria.
+3. Implement changes incrementally.
+4. Run relevant automated and manual verification.
+5. Update affected documentation.
+6. Present the milestone for technical review before proceeding.
+
+After each milestone, provide a technical walkthrough covering the
+implementation, architectural decisions, important code changes,
+testing results and independent verification steps.
