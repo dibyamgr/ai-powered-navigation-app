@@ -141,4 +141,4 @@ To try the API itself, open `/api/docs/` under either address. The [API referenc
 
 ## Documentation
 
-[Requirements](docs/requirements.md) · [Architecture](docs/architecture.md) · [AI design](docs/ai-design.md) · [Security and privacy](docs/security-privacy.md) · [API](docs/api.md) · [Evaluation](docs/evaluation.md) · [Decisions](docs/adr/) · [Contributions and AI tool usage](docs/contributions.md)
+[Requirements](docs/requirements.md) · [Architecture](docs/architecture.md) · [AI design](docs/ai-design.md) · [Security and privacy](docs/security-privacy.md) · [API](docs/api.md) · [Evaluation](docs/evaluation.md) · [Deployment](docs/deployment.md) · [Decisions](docs/adr/) · [Contributions and AI tool usage](docs/contributions.md)
