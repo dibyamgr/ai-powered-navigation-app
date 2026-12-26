@@ -61,7 +61,7 @@ Single source of progress. A box is ticked only when the work is merged and its 
 
 ## M7 Retrieval and image understanding
 
-- [ ] Curated corpus, full-text retrieval, citations, abstention (FR-RAG-01..03)
+- [x] Curated notes, retrieval by meaning, citations, abstention (FR-RAG-01..03)
 - [ ] Image observations with confidence and confirmation (FR-VIS-01..02)
 
 ## M8 Visual polish

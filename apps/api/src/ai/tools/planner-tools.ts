@@ -6,6 +6,8 @@ import type { ToolCall, ToolDefinition } from '../providers/model-provider';
 
 const placeRef = z.string().regex(/^p\d{1,3}$/, 'must be a placeRef such as p1');
 
+const noteRef = z.string().regex(/^n\d{1,2}$/, 'must be a noteRef such as n1');
+
 /** The complete set of actions open to the model. None of them changes stored data. */
 const TOOLS = {
   search_places: {
@@ -23,6 +25,29 @@ const TOOLS = {
         .boolean()
         .describe('true when the user means one particular place, false when any match will do'),
       nearRef: placeRef.nullable().describe('Search around this place; null means near the start'),
+    }),
+  },
+  search_notes: {
+    description:
+      "Search reviewed local notes about parking, entrances, accessibility and parking rules in St. John's.",
+    schema: z.object({
+      question: z
+        .string()
+        .trim()
+        .min(2)
+        .max(200)
+        .describe('The question as one full sentence, naming the place it is about'),
+    }),
+  },
+  answer_question: {
+    description:
+      'Answer a question from the notes found by search_notes. The server shows the cited notes to the user.',
+    schema: z.object({
+      text: z.string().trim().min(1).max(500),
+      noteRefs: z
+        .array(noteRef)
+        .max(3)
+        .describe('Every note the answer relies on; empty when no note answers the question'),
     }),
   },
   ask_user: {
@@ -77,11 +102,12 @@ const TOOLS = {
 } as const;
 
 type ToolName = keyof typeof TOOLS;
-type ParsedCall = {
+export type ParsedCall = {
   [Name in ToolName]: { name: Name; args: z.output<(typeof TOOLS)[Name]['schema']> };
 }[ToolName];
 
 export type SearchPlacesArgs = Extract<ParsedCall, { name: 'search_places' }>['args'];
+export type AnswerQuestionArgs = Extract<ParsedCall, { name: 'answer_question' }>['args'];
 export type ProposeTripArgs = Extract<ParsedCall, { name: 'propose_trip' }>['args'];
 
 /** Strict tool schemas reject some keywords, so limits are enforced by `parseToolCall` instead. */

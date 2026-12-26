@@ -17,6 +17,12 @@ const DESTINATION =
 const CLOCK = /\b(?:by|before) (\d{1,2})(?::(\d{2}))? ?(am|pm)?\b/i;
 const WITHIN = /\b(?:in|within) (\d{1,3}) min/i;
 
+/** Questions that the notes may answer, such as "Where can I park downtown?". */
+const NOTE_QUESTION = /\b(park(ing)?|wheelchair|accessible|elevators?|washrooms?)\b.*\?/i;
+
+const NotesOutputSchema = z.object({
+  notes: z.array(z.object({ noteRef: z.string(), text: z.string().optional() })).default([]),
+});
 const ContextSchema = z.object({ currentStops: z.array(z.object({ placeRef: z.string() })) });
 const SearchOutputSchema = z.object({ places: z.array(z.object({ placeRef: z.string() })).min(1) });
 
@@ -36,6 +42,16 @@ export class FakeModelProvider implements ModelProvider {
     // Without a trip yet, earlier messages still describe the one being planned.
     const text = currentStops.length > 0 ? (messages.at(-1) ?? '') : messages.join('. ');
     const destination = DESTINATION.exec(text)?.[1]?.trim();
+
+    const question = messages.at(-1) ?? '';
+    if (NOTE_QUESTION.test(question)) {
+      const [output] = outputs;
+      if (output === undefined) return call(['search_notes', { question }]);
+      const [note] = NotesOutputSchema.parse(JSON.parse(output)).notes;
+      // Reads the note out instead of answering, because it cannot judge what matters.
+      const text = note?.text ?? 'No note found.';
+      return call(['answer_question', { text, noteRefs: note ? [note.noteRef] : [] }]);
+    }
 
     if (outputs.length === 0) {
       const searches = KEYWORDS.filter(([pattern]) => pattern.test(text)).map(

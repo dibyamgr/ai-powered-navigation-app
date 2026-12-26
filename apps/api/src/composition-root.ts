@@ -5,8 +5,12 @@ import { ConversationStore } from './ai/orchestrator/conversation';
 import { PlannerService } from './ai/orchestrator/planner-service';
 import { FakeModelProvider } from './ai/providers/fake-model-provider';
 import { OpenAiModelProvider } from './ai/providers/openai-model-provider';
+import { OpenAiTextEmbedder } from './ai/providers/openai-text-embedder';
 import { OpenAiTranscriptionProvider } from './ai/providers/openai-transcription-provider';
 import { FakeTranscriptionProvider } from './ai/providers/transcription-provider';
+import { LocalKnowledge } from './ai/retrieval/local-knowledge';
+import { LOCAL_NOTES } from './ai/retrieval/local-notes';
+import { FakeTextEmbedder } from './ai/retrieval/text-embedder';
 import { DrizzlePlannerLog } from './ai/telemetry/planner-log';
 import { createApp } from './app';
 import { FakeMappingProvider } from './modules/places/infrastructure/fake-mapping-provider';
@@ -30,12 +34,21 @@ export function compose(config: Config, logger: Logger) {
     ? new GoogleMappingProvider(config.googleMapsKey)
     : new FakeMappingProvider();
   const routes = new RouteService(maps);
+  const knowledge = new LocalKnowledge(
+    LOCAL_NOTES,
+    config.ai.openAiKey ? new OpenAiTextEmbedder(config.ai.openAiKey) : new FakeTextEmbedder(),
+  );
+  // Saves the first question the wait. A failure is not fatal, because a search tries again.
+  knowledge.prepare().catch((error: unknown) => {
+    logger.warn({ err: error }, 'local notes not prepared');
+  });
   const planner = new PlannerService({
     model: config.ai.openAiKey
       ? new OpenAiModelProvider(config.ai.openAiKey, config.ai.model)
       : new FakeModelProvider(),
     maps,
     routes,
+    knowledge,
     conversations: new ConversationStore(),
     log: new DrizzlePlannerLog(db),
     logger,

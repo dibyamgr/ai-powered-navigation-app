@@ -6,11 +6,18 @@ import { MappingProviderError } from '../../modules/places/application/mapping-p
 import type { RouteService } from '../../modules/routing/application/route-service';
 import { AppError } from '../../platform/http/errors';
 import { CONTEXT_PREFIX, PLANNER_INSTRUCTIONS } from '../prompts/planner-prompt';
+import type { FoundNote, LocalKnowledge } from '../retrieval/local-knowledge';
 import type { ModelInput, ModelProvider, ToolCall } from '../providers/model-provider';
 import { clockTime, nextOccurrence } from '../tools/deadline-time';
 import { PLANNER_TOOLS, parseToolCall } from '../tools/planner-tools';
-import type { ProposeTripArgs, SearchPlacesArgs } from '../tools/planner-tools';
+import type {
+  AnswerQuestionArgs,
+  ParsedCall,
+  ProposeTripArgs,
+  SearchPlacesArgs,
+} from '../tools/planner-tools';
 import type { Ambiguity, Conversation, KnownPlace } from './conversation';
+import { abstain, toNote, unsupportedNumber } from './note-answers';
 import { identifyPlace, matchAnswer } from './place-matching';
 import { PlannerStateMachine } from './planner-state';
 
@@ -18,6 +25,7 @@ const MAX_ROUNDS = 5;
 const MAX_SEARCHES = 6;
 const MAX_MAP_FAILURES = 2;
 const MAX_RESULTS = 5;
+const MAX_NOTE_SEARCHES = 2;
 
 type WithoutId<T> = T extends unknown ? Omit<T, 'conversationId'> : never;
 export type TurnOutcome = WithoutId<PlannerReply>;
@@ -50,11 +58,15 @@ export class PlanningTurn {
   private readonly found = new Set<KnownPlace>();
   private origin: RoutePlan['origin'] | undefined;
   private searches = 0;
+  /** Notes found in this turn; a note's position gives its reference. */
+  private readonly foundNotes: FoundNote[] = [];
+  private noteSearches = 0;
 
   constructor(
     private readonly model: ModelProvider,
     private readonly maps: MappingProvider,
     private readonly routes: RouteService,
+    private readonly knowledge: LocalKnowledge,
     private readonly conversation: Conversation,
     private readonly request: PlannerRequest,
     private readonly signal: AbortSignal,
@@ -160,8 +172,10 @@ export class PlanningTurn {
   private async execute(calls: ToolCall[]): Promise<object[] | TurnOutcome> {
     const parsed = calls.map((call) => parseToolCall(call));
     this.metrics.toolCalls.push(...parsed.map((call) => ('name' in call ? call.name : 'invalid')));
-    const isSearching = parsed.some((call) => 'name' in call && call.name === 'search_places');
-    if (isSearching) this.states.moveTo('resolving');
+    const isCalled = (name: string) => parsed.some((call) => 'name' in call && call.name === name);
+    if (isCalled('search_places')) this.states.moveTo('resolving');
+    if (isCalled('search_notes')) this.states.moveTo('retrieving');
+    const isSearching = isCalled('search_places') || isCalled('search_notes');
 
     const results: object[] = [];
     const searches: Promise<void>[] = [];
@@ -174,19 +188,35 @@ export class PlanningTurn {
             results[index] = result;
           }),
         );
+      } else if (call.name === 'search_notes') {
+        searches.push(
+          this.searchNotes(call.args.question).then((result) => {
+            results[index] = result;
+          }),
+        );
       } else if (isSearching) {
         results[index] = this.reject('Wait for the search results before calling this tool.');
       } else {
-        const result =
-          call.name === 'ask_user'
-            ? this.ask(call.args.about, call.args.text)
-            : await this.propose(call.args);
+        const result = await this.finish(call);
         if ('type' in result) return result;
         results[index] = result;
       }
     }
     await Promise.all(searches);
     return results;
+  }
+
+  private finish(
+    call: Exclude<ParsedCall, { name: 'search_places' | 'search_notes' }>,
+  ): TurnOutcome | { error: string } | Promise<TurnOutcome | { error: string }> {
+    switch (call.name) {
+      case 'ask_user':
+        return this.ask(call.args.about, call.args.text);
+      case 'answer_question':
+        return this.answer(call.args);
+      case 'propose_trip':
+        return this.propose(call.args);
+    }
   }
 
   private reject(error: string) {
@@ -236,6 +266,55 @@ export class PlanningTurn {
     }
     conversation.addAmbiguity({ query, candidates });
     return { status: 'user_must_choose', places: candidates.map(describe) };
+  }
+
+  private async searchNotes(question: string): Promise<object> {
+    if (this.noteSearches >= MAX_NOTE_SEARCHES) {
+      return this.reject('No more note searches are allowed.');
+    }
+    this.noteSearches += 1;
+    const found = await this.knowledge.search(question, this.now, this.signal);
+    if (found.length === 0) return { status: 'nothing_found' };
+    return {
+      status: 'found',
+      notes: found.map((item) => {
+        const known = this.foundNotes.findIndex(({ note }) => note.id === item.note.id);
+        const position = known >= 0 ? known + 1 : this.foundNotes.push(item);
+        const { title, text, asOf } = item.note;
+        return item.isOutdated
+          ? { noteRef: `n${position}`, title, asOf, outdated: true }
+          : { noteRef: `n${position}`, title, asOf, text };
+      }),
+    };
+  }
+
+  /** The model words the answer; the server decides whether there is evidence for it. */
+  private answer({ text, noteRefs }: AnswerQuestionArgs): TurnOutcome | { error: string } {
+    if (this.noteSearches === 0) return this.reject('Call search_notes before answering.');
+    const cited: FoundNote[] = [];
+    for (const ref of new Set(noteRefs)) {
+      const found = this.foundNotes[Number(ref.slice(1)) - 1];
+      if (!found) return this.reject(`Unknown noteRef ${ref}.`);
+      cited.push(found);
+    }
+    const simulated = this.model.isSimulated;
+    if (cited.length === 0 || cited.some(({ isOutdated }) => isOutdated)) {
+      this.states.moveTo('answering');
+      return { type: 'answer', simulated, ...abstain(cited) };
+    }
+    const evidence = [this.request.message, ...cited.map(({ note }) => note.text)].join(' ');
+    const invented = unsupportedNumber(text, evidence);
+    if (invented) {
+      return this.reject(`${invented} is not in the cited notes. Use only what they say.`);
+    }
+    this.states.moveTo('answering');
+    return {
+      type: 'answer',
+      status: 'answered',
+      text,
+      notes: cited.map(toNote),
+      simulated,
+    };
   }
 
   private ask(about: 'start' | 'place' | 'request', text: string): TurnOutcome {

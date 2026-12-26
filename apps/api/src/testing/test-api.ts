@@ -10,6 +10,9 @@ import { PlannerService } from '../ai/orchestrator/planner-service';
 import { FakeModelProvider } from '../ai/providers/fake-model-provider';
 import type { ModelProvider } from '../ai/providers/model-provider';
 import { FakeTranscriptionProvider } from '../ai/providers/transcription-provider';
+import { LocalKnowledge } from '../ai/retrieval/local-knowledge';
+import { LOCAL_NOTES } from '../ai/retrieval/local-notes';
+import { FakeTextEmbedder } from '../ai/retrieval/text-embedder';
 import { DrizzlePlannerLog } from '../ai/telemetry/planner-log';
 import { createApp } from '../app';
 import type { AppDependencies } from '../app';
@@ -28,6 +31,7 @@ export const WEB_ORIGIN = 'http://localhost:5173';
 interface PlannerOptions {
   model?: ModelProvider;
   timeoutMs?: number;
+  knowledge?: LocalKnowledge;
 }
 
 /** The real application on an in-process PostgreSQL, with a fixed clock and captured logs. */
@@ -40,7 +44,11 @@ export function createTestApi() {
   const buildApp = (
     overrides: Partial<AppDependencies> = {},
     maps: MappingProvider = new FakeMappingProvider(),
-    { model = new FakeModelProvider(), timeoutMs = 10_000 }: PlannerOptions = {},
+    {
+      model = new FakeModelProvider(),
+      timeoutMs = 10_000,
+      knowledge = new LocalKnowledge(LOCAL_NOTES, new FakeTextEmbedder()),
+    }: PlannerOptions = {},
   ) => {
     const logger = createLogger('info', { write: (line) => void logs.push(line) });
     const routes = new RouteService(maps, () => now);
@@ -53,6 +61,7 @@ export function createTestApi() {
         model,
         maps,
         routes,
+        knowledge,
         conversations: new ConversationStore(() => now.getTime()),
         log: new DrizzlePlannerLog(db),
         logger,

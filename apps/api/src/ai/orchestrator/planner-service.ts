@@ -7,6 +7,8 @@ import type { MappingProvider } from '../../modules/places/application/mapping-p
 import type { RouteService } from '../../modules/routing/application/route-service';
 import { AppError } from '../../platform/http/errors';
 import { PLANNER_PROMPT_VERSION } from '../prompts/planner-prompt';
+import { KnowledgeError } from '../retrieval/local-knowledge';
+import type { LocalKnowledge } from '../retrieval/local-knowledge';
 import type { ModelProvider } from '../providers/model-provider';
 import type { PlannerLog } from '../telemetry/planner-log';
 import type { ConversationStore } from './conversation';
@@ -23,6 +25,7 @@ export interface PlannerDependencies {
   model: ModelProvider;
   maps: MappingProvider;
   routes: RouteService;
+  knowledge: LocalKnowledge;
   conversations: ConversationStore;
   log: PlannerLog;
   logger: Logger;
@@ -35,13 +38,22 @@ export class PlannerService {
   constructor(private readonly deps: PlannerDependencies) {}
 
   async reply(userId: string, request: PlannerRequest, traceId: string): Promise<PlannerReply> {
-    const { model, maps, routes, conversations, timeoutMs, logger } = this.deps;
+    const { model, maps, routes, knowledge, conversations, timeoutMs, logger } = this.deps;
     const now = this.deps.now?.() ?? new Date();
     const startedAt = performance.now();
     const signal = AbortSignal.timeout(timeoutMs);
     const conversation = conversations.open(userId, request.conversationId);
     conversation.addMessage('user', request.message);
-    const turn = new PlanningTurn(model, maps, routes, conversation, request, signal, now);
+    const turn = new PlanningTurn(
+      model,
+      maps,
+      routes,
+      knowledge,
+      conversation,
+      request,
+      signal,
+      now,
+    );
 
     let outcome: TurnOutcome;
     try {
@@ -93,6 +105,7 @@ function beforeDeadline<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
 
 function explain(error: unknown): string {
   if (error instanceof MappingProviderError) return `${error.message} ${MANUAL}`;
+  if (error instanceof KnowledgeError) return `${error.message} ${MANUAL}`;
   if (error instanceof DeadlineError) return `Planning took too long. ${MANUAL}`;
   return `The assistant could not plan this trip. ${MANUAL}`;
 }
@@ -104,6 +117,10 @@ function summarize(outcome: TurnOutcome): string {
       return outcome.text;
     case 'proposal':
       return `Proposed: ${outcome.route.stops.map(({ place }) => place.name).join(', then ')}.`;
+    case 'answer':
+      return outcome.status === 'answered'
+        ? `Answered from notes: ${outcome.notes.map(({ title }) => title).join(', ')}.`
+        : 'No current note answers the question.';
     case 'unavailable':
       return 'Planning failed.';
   }

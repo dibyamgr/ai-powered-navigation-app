@@ -11,6 +11,7 @@ import { ScriptedModel } from '../testing/scripted-model';
 import type { Step } from '../testing/scripted-model';
 import { createTestApi } from '../testing/test-api';
 import { ModelProviderError } from './providers/model-provider';
+import { KnowledgeError, LocalKnowledge } from './retrieval/local-knowledge';
 
 const api = createTestApi();
 const start = { lat: 47.5615, lng: -52.7126 };
@@ -274,6 +275,69 @@ it('treats instructions in a place name as data', async () => {
   expect(reply.type).toBe('proposal');
   expect(model.resultsBefore(3).at(-1)).toContain('This tool does not exist');
   expect(model.requests[0]?.instructions).not.toContain(attack);
+});
+
+describe('questions about local notes', () => {
+  const lookUp: Step = [['search_notes', { question: 'Paid street parking hours and price' }]];
+  const answer = (text: string, noteRefs: string[]): Step => [
+    ['answer_question', { text, noteRefs }],
+  ];
+  const question = { message: 'Is street parking free on Sunday?' };
+
+  it('answers with the passage it used', async () => {
+    const { app } = scripted([lookUp, answer('It is free on Sunday.', ['n1'])]);
+    expect(await ask(app, question)).toMatchObject({
+      type: 'answer',
+      status: 'answered',
+      notes: [
+        { publisher: "City of St. John's", passage: expect.stringContaining('Sunday') as string },
+      ],
+    });
+  });
+
+  it('replaces a guess with a fixed text when no note is cited', async () => {
+    const { app } = scripted([lookUp, answer('Probably free!', [])]);
+    const reply = await ask(app, question);
+    expect(reply).toMatchObject({ status: 'noEvidence', notes: [] });
+    expect(JSON.stringify(reply)).not.toContain('Probably');
+  });
+
+  it('withholds an outdated note from the model and the user', async () => {
+    const { model, app } = scripted([
+      [['search_notes', { question: 'Signal Hill accessible washrooms and trails' }]],
+      answer('Yes, in both lots.', ['n1']),
+    ]);
+    const reply = await ask(app, { message: 'Is there accessible parking at Signal Hill?' });
+    expect(reply).toMatchObject({ status: 'outdated', notes: [{ publisher: 'Parks Canada' }] });
+    expect(JSON.stringify(reply)).not.toContain('both');
+    expect(model.resultsBefore(2)[0]).toContain('"outdated":true');
+    expect(model.resultsBefore(2)[0]).not.toContain('Burma Road');
+  });
+
+  it('refuses an answer without a search', async () => {
+    const { model, app } = scripted([
+      answer('It is free.', ['n1']),
+      lookUp,
+      answer('It is free on Sunday.', ['n1']),
+    ]);
+    expect(await ask(app, question)).toMatchObject({ status: 'answered' });
+    expect(model.resultsBefore(2)[0]).toContain('Call search_notes');
+  });
+
+  it('falls back to manual planning when the notes cannot be searched', async () => {
+    const embedder = {
+      minSimilarity: 0,
+      embed: () => Promise.reject(new KnowledgeError('Embedding: status 500')),
+    };
+    const app = api.buildApp({}, undefined, {
+      model: new ScriptedModel([lookUp]),
+      knowledge: new LocalKnowledge([], embedder),
+    });
+    expect(await ask(app, question)).toMatchObject({
+      type: 'unavailable',
+      text: expect.stringMatching(/notes could not be searched.*yourself/) as string,
+    });
+  });
 });
 
 describe('failures', () => {

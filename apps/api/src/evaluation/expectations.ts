@@ -19,6 +19,10 @@ export const describeReply = (reply: PlannerReply): string => {
       const options = reply.options.map(({ name }) => name).join(', ');
       return `Asks: ${reply.text}${options && ` [${options}]`}`;
     }
+    case 'answer': {
+      const cited = reply.notes.map(({ title }) => title).join(', ');
+      return `Answers (${reply.status}): ${reply.text}${cited && ` [${cited}]`}`;
+    }
     case 'unavailable':
       return `Falls back: ${reply.text}`;
     case 'proposal': {
@@ -61,6 +65,22 @@ export const asks =
     return [
       ...(reply.about === about ? [] : [`asked about ${reply.about}, not ${about}`]),
       ...missing.map((name) => `did not offer ${name}`),
+    ];
+  };
+
+type Answer = Extract<PlannerReply, { type: 'answer' }>;
+
+/** `text` patterns apply to the wording; `note` is part of the title of a cited note. */
+export const answers =
+  (status: Answer['status'], note?: RegExp, ...text: RegExp[]): Expectation =>
+  (reply) => {
+    if (reply.type !== 'answer') return [`expected an answer, got ${reply.type}`];
+    return [
+      ...(reply.status === status ? [] : [`status is ${reply.status}, not ${status}`]),
+      ...(!note || reply.notes.some(({ title }) => note.test(title))
+        ? []
+        : [`does not cite ${note.source}`]),
+      ...text.filter((p) => !p.test(reply.text)).map((p) => `does not say ${p.source}`),
     ];
   };
 
