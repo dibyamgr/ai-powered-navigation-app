@@ -34,7 +34,7 @@ test('plans a late trip by description, fixes it, and drives it to the end', asy
   await button(page, 'Use this trip').click();
   await expect(page.getByText(/late for/)).toBeVisible();
   // Contrast cannot be measured behind controls that are scrolled out of sight.
-  await page.getByText('How are we getting there?').scrollIntoViewIfNeeded();
+  await button(page, /change the time/).scrollIntoViewIfNeeded();
   await expectAccessible(page);
   await expectNoSidewaysScroll(page);
 
@@ -113,6 +113,7 @@ test('works out when to leave, and asks about a time that has passed', async ({ 
   await chooseStartOnMap(page);
   await button(page, 'Fuel').click();
   await button(page, 'Add Harbour Fuel').click();
+  await button(page, /change the time/).click();
   await page.getByText('Arrive by', { exact: true }).click();
   await page.getByLabel('Time to arrive by').fill('18:00');
   await expect(page.getByText(/has already passed today/)).toBeVisible();
@@ -123,6 +124,29 @@ test('works out when to leave, and asks about a time that has passed', async ({ 
   await expect(page.getByText(/^Leave at /)).toBeVisible();
   await expect(page.getByText(/^On time for/)).toBeVisible();
   await expectAccessible(page);
+});
+
+test('lets a chosen time answer the question about a time that has passed', async ({ page }) => {
+  await page.goto('/');
+  await chooseStartOnMap(page);
+  // The offline planner reads the clock of the server, so the time is derived from it.
+  await describeTrip(page, 'Take me to Spruce Library by 12:01 am today');
+  await expect(page.getByText(/12:01 AM has already passed today/)).toBeVisible();
+  await expect(button(page, 'Leave now').last()).toBeVisible();
+  await expectAccessible(page);
+  await expectNoSidewaysScroll(page);
+
+  await button(page, /change the time/).click();
+  await page.getByText('Leave at', { exact: true }).click();
+  await page.getByLabel('Day').selectOption('tomorrow');
+  await page.getByLabel('Time to leave').fill('22:30');
+  const suggestion = page.getByRole('group', { name: 'Suggested trip' });
+  await expect(suggestion.getByText(/^Leave at 10:30.*tomorrow/)).toBeVisible();
+  await expect(page.getByText(/has already passed today/)).toHaveCount(0);
+  await expectAccessible(page);
+  await expectNoSidewaysScroll(page);
+  await button(page, 'Use this trip').click();
+  await expect(button(page, /^Leave at 10:30.*tomorrow, change the time/)).toBeVisible();
 });
 
 test('remembers home and answers from an uploaded note', async ({ page }) => {
@@ -188,7 +212,7 @@ test('offers other ways to start when location is refused', async ({ page }) => 
   await page.getByLabel('Or search for a start').fill('north clinic');
   await page.keyboard.press('Enter');
   await button(page, 'Start at North Clinic').click();
-  await expect(button(page, 'Change')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Change', exact: true })).toBeVisible();
 });
 
 test('follows the device position and finds a new route after a wrong turn', async ({
@@ -252,6 +276,7 @@ test('changes how to travel and shows each way on the map', async ({ page }) => 
       .getByRole('group', { name: /getting there/ })
       .getByText(mode)
       .click();
+  await button(page, /change how to travel/).click();
   await choose('Walk');
   await expect(page.getByText(/walking/).first()).toBeVisible();
   await choose('Bus');
