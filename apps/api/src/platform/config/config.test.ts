@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { loadConfig } from './config';
+import { loadConfig, withVercelDefaults } from './config';
 
 const valid = { DATABASE_URL: 'postgres://localhost/test', SESSION_SECRET: 's'.repeat(32) };
 
@@ -27,4 +27,15 @@ describe('loadConfig', () => {
       /short-secret-value/,
     );
   });
+});
+
+it('allows the addresses of a Vercel deployment unless an origin is set', () => {
+  const env = { ...valid, VERCEL_PROJECT_PRODUCTION_URL: 'app.test', VERCEL_URL: 'app-1.test' };
+  expect(loadConfig(withVercelDefaults(env))).toMatchObject({
+    webOrigins: ['https://app.test', 'https://app-1.test'],
+    trustProxyHops: 1,
+  });
+  expect(
+    loadConfig(withVercelDefaults({ ...env, WEB_ORIGIN: 'https://own.test' })).webOrigins,
+  ).toEqual(['https://own.test']);
 });
