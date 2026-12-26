@@ -6,10 +6,10 @@ import type {
   MappingProvider,
   TravelOptions,
 } from '../application/mapping-provider';
+import { straightLineMeters } from '../domain/distance';
 import { SAMPLE_PLACES } from './sample-places';
 import type { SamplePlace } from './sample-places';
 
-const EARTH_RADIUS_METERS = 6_371_000;
 /** Roads are longer than a straight line; 1.3 is a common urban approximation. */
 const DETOUR_FACTOR = 1.3;
 const METERS_PER_SECOND = { drive: 40 / 3.6, walk: 1.3, bus: 25 / 3.6 };
@@ -28,15 +28,6 @@ const SYNONYMS: Record<string, string> = {
 };
 
 const toPlace = ({ category: _category, ...place }: SamplePlace): Place => place;
-
-const radians = (degrees: number) => (degrees * Math.PI) / 180;
-
-export function straightLineMeters(a: LatLng, b: LatLng): number {
-  const h =
-    Math.sin(radians(b.lat - a.lat) / 2) ** 2 +
-    Math.cos(radians(a.lat)) * Math.cos(radians(b.lat)) * Math.sin(radians(b.lng - a.lng) / 2) ** 2;
-  return 2 * EARTH_RADIUS_METERS * Math.asin(Math.min(1, Math.sqrt(h)));
-}
 
 /** One letter added or missing in a longer word, which a real provider would correct. */
 function isTypo(word: string, known: string): boolean {

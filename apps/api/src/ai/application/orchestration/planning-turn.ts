@@ -28,7 +28,7 @@ import type { LocalKnowledge } from '../retrieval/local-knowledge';
 import { NoteTools } from '../tools/note-tools';
 import { clockTime, resolveTime, spokenTime } from '../tools/trip-time';
 import type { Ambiguity, Conversation, KnownPlace } from './conversation';
-import { identifyPlace, matchAnswer } from './place-matching';
+import { identifyPlace, matchAnswer, withoutFarMatches } from './place-matching';
 import { PlannerStateMachine } from './planner-state';
 
 const MAX_ROUNDS = 5;
@@ -312,7 +312,8 @@ export class PlanningTurn {
     let results;
     try {
       const center = near?.place.location ?? this.origin?.location ?? this.request.near;
-      results = (await this.maps.searchPlaces(query, center)).slice(0, MAX_RESULTS);
+      const matches = await this.maps.searchPlaces(query, center);
+      results = withoutFarMatches(matches, center).slice(0, MAX_RESULTS);
     } catch (error) {
       if (!(error instanceof MappingProviderError)) throw error;
       this.metrics.mapFailures += 1;
