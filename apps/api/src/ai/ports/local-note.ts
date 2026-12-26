@@ -3,6 +3,8 @@ export interface LocalNote {
   id: string;
   title: string;
   text: string;
+  /** Parts to compare with a question, for a passage that covers several topics. */
+  excerpts?: string[];
   publisher: string;
   /** Absent for a note that the traveller added. */
   url?: string;

@@ -4,8 +4,8 @@ import type { TextEmbedder } from '../../ports/text-embedder';
 const MAX_NOTES = 4;
 const DAY_MS = 24 * 60 * 60_000;
 const PREPARE_TIMEOUT_MS = 8_000;
-/** About 12 MB of vectors; the passages of a few travellers at once. */
-const MAX_OWN_VECTORS = 2_000;
+/** About 24 MB of vectors; the notes of many travellers, or of one with the most text allowed. */
+const MAX_OWN_VECTORS = 4_000;
 
 export interface FoundNote {
   note: LocalNote;
@@ -16,7 +16,7 @@ export interface FoundNote {
 export class LocalKnowledge {
   private vectors: Promise<number[][]> | undefined;
   /** Vectors of travellers' passages by ID, oldest first. A passage never changes. */
-  private readonly ownVectors = new Map<string, Float32Array>();
+  private readonly ownVectors = new Map<string, Float32Array[]>();
 
   constructor(
     private readonly notes: LocalNote[],
@@ -34,19 +34,27 @@ export class LocalKnowledge {
     own: LocalNote[] = [],
   ): Promise<FoundNote[]> {
     const missing = own.filter(({ id }) => !this.ownVectors.has(id));
+    const parts = missing.map(toParts);
     const [vectors, [target, ...added]] = await Promise.all([
       this.prepare(),
-      this.embedder.embed([question, ...missing.map(toText)], signal),
+      this.embedder.embed([question, ...parts.flat()], signal),
     ]);
     if (!target) return [];
+    const ownVectors = new Map(this.ownVectors);
+    missing.forEach(({ id }, index) => {
+      const count = parts[index]?.length ?? 0;
+      ownVectors.set(
+        id,
+        added.splice(0, count).map((vector) => new Float32Array(vector)),
+      );
+    });
+    const closest = (candidates: ArrayLike<number>[]) =>
+      Math.max(0, ...candidates.map((vector) => similarity(vector, target)));
     const scored = [
-      ...this.notes.map((note, index) => ({ note, vector: vectors[index] ?? [] })),
-      ...own.map((note) => ({
-        note,
-        vector: this.ownVectors.get(note.id) ?? added[missing.indexOf(note)] ?? [],
-      })),
-    ].map(({ note, vector }) => ({ note, score: similarity(vector, target) }));
-    this.keep(missing, added);
+      ...this.notes.map((note, index) => ({ note, score: closest([vectors[index] ?? []]) })),
+      ...own.map((note) => ({ note, score: closest(ownVectors.get(note.id) ?? []) })),
+    ];
+    for (const { id } of missing) this.keep(id, ownVectors.get(id) ?? []);
     return scored
       .filter(({ score }) => score >= this.embedder.minSimilarity)
       .toSorted((a, b) => b.score - a.score)
@@ -66,18 +74,20 @@ export class LocalKnowledge {
     return this.vectors;
   }
 
-  private keep(notes: LocalNote[], vectors: number[][]): void {
-    notes.forEach(({ id }, index) => {
-      this.ownVectors.set(id, new Float32Array(vectors[index] ?? []));
-    });
-    for (const id of this.ownVectors.keys()) {
-      if (this.ownVectors.size <= MAX_OWN_VECTORS) return;
-      this.ownVectors.delete(id);
+  private keep(id: string, vectors: Float32Array[]): void {
+    this.ownVectors.set(id, vectors);
+    let size = [...this.ownVectors.values()].reduce((sum, { length }) => sum + length, 0);
+    for (const [oldest, { length }] of this.ownVectors) {
+      if (size <= MAX_OWN_VECTORS) return;
+      this.ownVectors.delete(oldest);
+      size -= length;
     }
   }
 }
 
 const toText = ({ title, text }: LocalNote) => `${title}\n${text}`;
+
+const toParts = (note: LocalNote) => note.excerpts ?? [toText(note)];
 
 export const isOutdated = ({ asOf, freshForDays }: LocalNote, now: Date) =>
   now.getTime() - Date.parse(asOf) > freshForDays * DAY_MS;

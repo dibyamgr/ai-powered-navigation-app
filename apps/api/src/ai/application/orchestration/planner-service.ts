@@ -62,7 +62,7 @@ export class PlannerService {
     ]);
     const turn = new PlanningTurn(
       { model, maps, routes, knowledge },
-      { ownNotes: ownPassages(notes), savedPlaces },
+      { ownNotes: ownPassages(notes, timeZone), savedPlaces },
       conversation,
       request,
       signal,
