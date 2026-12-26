@@ -8,9 +8,9 @@ import { apiRequest } from '../../lib/api-client';
 import type { StartPoint } from '../location/start-point';
 import type { TripRevision } from './deadline-notice';
 import { draftStopsReducer, isSameTiming, timingOf, toRouteRequest } from './draft-stops';
-import type { DraftStop, TripSettings, TripTiming } from './draft-stops';
+import type { DraftStop, DraftStopsAction, TripSettings, TripTiming } from './draft-stops';
 
-/** Typing a time changes it several times, so the route waits until the typing has stopped. */
+/** Typing or several edits in a row change a trip many times, so the route waits for a pause. */
 export const TYPING_PAUSE_MS = 700;
 
 export const fetchRoute = (body: RouteRequest) =>
@@ -71,6 +71,12 @@ export function useTripPlanner(start: StartPoint | undefined) {
     planning.mutate(toRouteRequest(from, revised, route.mode, revision.timing));
   };
 
+  /** Changes the stops and, like `changeSettings`, plans again when a route was on screen. */
+  const editStops = (action: DraftStopsAction) => {
+    dispatch(action);
+    if (route || planning.isPending) setIsReplanDue(true);
+  };
+
   /** A route already on screen is calculated again; a trip still being put together is not. */
   const changeSettings = (next: TripSettings) => {
     setTiming(next.timing);
@@ -84,7 +90,10 @@ export function useTripPlanner(start: StartPoint | undefined) {
 
   return {
     stops,
-    dispatch,
+    editStops,
+    replaceStops: (stops: RoutePlan['stops']) => {
+      dispatch({ type: 'replaced', stops });
+    },
     timing,
     setTiming,
     changeSettings,

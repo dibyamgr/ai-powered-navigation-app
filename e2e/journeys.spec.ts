@@ -74,6 +74,11 @@ test('plans, saves, reopens and deletes a trip without AI', async ({ page }) => 
   await button(page, 'Show route').click();
   await expect(page.getByText(/driving/)).toBeVisible();
 
+  // A trip that already has a route is planned again without asking.
+  await button(page, 'Move Spruce Library earlier').click();
+  await expect(page.getByText(/driving/)).toHaveCount(0);
+  await expect(page.getByText(/driving/)).toBeVisible();
+
   await page.getByLabel('Trip name').fill('Library run');
   await button(page, 'Save trip').click();
   await expect(page.getByText(/Saved as/)).toBeVisible();

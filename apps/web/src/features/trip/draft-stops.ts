@@ -50,7 +50,15 @@ export function draftStopsReducer(stops: DraftStop[], action: DraftStopsAction):
         stop.id === action.id ? { ...stop, durationMinutes: action.minutes } : stop,
       );
     case 'replaced':
-      return action.stops.map((stop) => ({ ...stop, id: crypto.randomUUID() }));
+      return action.stops.map((stop, index) => ({
+        ...stop,
+        id: crypto.randomUUID(),
+        // A route has no visit at its destination, which can still become a stop on the way.
+        durationMinutes:
+          index === action.stops.length - 1 && stop.durationMinutes === 0
+            ? DEFAULT_VISIT_MINUTES[stop.category]
+            : stop.durationMinutes,
+      }));
   }
 }
 

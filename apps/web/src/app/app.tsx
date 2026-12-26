@@ -108,7 +108,7 @@ export function App() {
     onSuccess: (route) => {
       const { location, place } = route.origin;
       start.choose(place ? { source: 'place', location, place } : { source: 'manual', location });
-      planner.dispatch({ type: 'replaced', stops: route.stops });
+      planner.replaceStops(route.stops);
       planner.setTiming({});
       planner.setMode(route.mode);
       setView('plan');
@@ -203,7 +203,7 @@ export function App() {
       );
     }
     const ahead = current.status === 'visiting' ? current.stopIndex + 1 : current.stopIndex;
-    planner.dispatch({ type: 'replaced', stops: current.route.stops.slice(ahead) });
+    planner.replaceStops(current.route.stops.slice(ahead));
     // The trip has already left, so only the arrival time still matters.
     planner.setTiming({ arriveBy: planner.timing.arriveBy });
     navigation.end();
@@ -236,11 +236,11 @@ export function App() {
     setSelection(undefined);
   };
   const addAndShow = (place: Place, category: StopCategory = 'other') => {
-    planner.dispatch({ type: 'added', place, category });
+    planner.editStops({ type: 'added', place, category });
     setFocus({ location: place.location });
   };
   const addFromMap = (place: Place) => {
-    planner.dispatch({ type: 'added', place, category: 'other' });
+    planner.editStops({ type: 'added', place, category: 'other' });
     setView('plan');
     closeCard();
   };
@@ -484,7 +484,7 @@ export function App() {
                         <StopList
                           stops={stops}
                           route={route}
-                          dispatch={planner.dispatch}
+                          dispatch={planner.editStops}
                           activeStopId={pointedStopId ?? selectedStop?.id}
                           onPoint={setPointedStopId}
                           onSelect={({ id, place }) => {
@@ -617,7 +617,7 @@ export function App() {
                       index={stops.indexOf(selectedStop)}
                       arriveAt={route?.legs[stops.indexOf(selectedStop)]?.arriveAt}
                       onRemove={() => {
-                        planner.dispatch({ type: 'removed', id: selectedStop.id });
+                        planner.editStops({ type: 'removed', id: selectedStop.id });
                         closeCard();
                       }}
                       onClose={closeCard}
