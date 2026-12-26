@@ -29,11 +29,18 @@ export const PlannerRequestSchema = z.object({
   departAt: RouteRequestSchema.shape.departAt,
   arriveBy: RouteRequestSchema.shape.arriveBy,
   mode: RouteRequestSchema.shape.mode,
+  /**
+   * The message only reports a change made with the time or travel controls. The trip last worked
+   * out in the conversation is then planned again with these times and this mode, without the model.
+   */
+  isControlChange: z.boolean().optional(),
   /** Needed to understand times such as "by 4:30". */
   timeZone: z.string().max(64).refine(isTimeZone, 'Unknown time zone'),
 });
 
 const conversationId = z.uuid();
+
+const TimingSchema = RouteRequestSchema.pick({ departAt: true, arriveBy: true });
 
 /** Note that an answer relies on. */
 export const NoteSchema = z.object({
@@ -56,9 +63,18 @@ export const PlannerReplySchema = z.discriminatedUnion('type', [
     type: z.literal('question'),
     conversationId,
     text: z.string(),
-    /** `start` can also be answered with the start point controls. */
-    about: z.enum(['start', 'place', 'request']),
+    /** `start` and `time` can also be answered with the controls of the trip. */
+    about: z.enum(['start', 'place', 'time', 'request']),
     options: z.array(PlaceSchema),
+    /** Only for a question about `time`. */
+    time: z
+      .object({
+        /** Way of travelling understood so far, which an answer must keep. */
+        mode: RouteRequestSchema.shape.mode,
+        /** Suggested answers. One without times means leaving now. */
+        options: z.array(TimingSchema),
+      })
+      .optional(),
   }),
   z.object({
     type: z.literal('proposal'),

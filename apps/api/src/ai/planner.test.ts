@@ -228,6 +228,81 @@ describe('times to leave', () => {
   });
 });
 
+describe('a time or mode chosen with the controls', () => {
+  // The test clock shows 8:30 AM in St. John's.
+  const tonight = '2026-12-23T02:00:00.000Z';
+  const control = { message: 'Leave at 10:30 PM by car', isControlChange: true };
+  const settingsOf = (reply: PlannerReply) =>
+    reply.type === 'proposal'
+      ? [reply.route.mode, reply.route.departure, reply.route.deadline?.at]
+      : reply;
+
+  it('answers the question about a passed time without asking the model again', async () => {
+    const { app, model } = scripted([
+      [search('Spruce Library')],
+      [propose(['p1'], { arriveByTime: '07:30', travelMode: 'walk' })],
+    ]);
+    const question = await ask(app, { message: 'Walk to Spruce Library by 7:30 am' });
+    expect(question).toMatchObject({
+      about: 'time',
+      time: { mode: 'walk', options: [{ arriveBy: '2026-12-23T11:00:00.000Z' }, {}] },
+    });
+
+    const { conversationId } = question;
+    const chosen = { ...control, conversationId, mode: 'walk', departAt: tonight };
+    const reply = await ask(app, chosen);
+    expect(stopNames(reply)).toEqual(['Spruce Library']);
+    expect(settingsOf(reply)).toEqual(['walk', 'chosen', undefined]);
+    expect(model.requests).toHaveLength(2);
+  });
+
+  it('offers the departure that is already set instead of leaving now', async () => {
+    const { app } = scripted([
+      [search('Spruce Library')],
+      [propose(['p1'], { arriveByTime: '07:30' })],
+    ]);
+    const question = await ask(app, { message: 'Spruce Library by 7:30', departAt: tonight });
+    expect(question).toMatchObject({
+      text: expect.stringContaining('or leave at 10:30 PM?') as string,
+      time: { options: [{ arriveBy: '2026-12-23T11:00:00.000Z' }, { departAt: tonight }] },
+    });
+  });
+
+  it('plans a suggested trip again, replacing its times and mode', async () => {
+    const { app, model } = scripted([
+      [search('Spruce Library')],
+      [propose(['p1'], { arriveByTime: '17:00' })],
+    ]);
+    const { conversationId } = await ask(app, { message: 'Spruce Library by 5' });
+    const later = await ask(app, { ...control, conversationId, departAt: tonight });
+    expect(settingsOf(later)).toEqual(['drive', 'chosen', undefined]);
+    const onFoot = await ask(app, { ...control, conversationId, mode: 'walk' });
+    expect(settingsOf(onFoot)).toEqual(['walk', 'now', undefined]);
+    expect(model.requests).toHaveLength(2);
+  });
+
+  it('is reported to the model, so that older times no longer count', async () => {
+    const { app, model } = scripted([
+      [['ask_user', { about: 'request', text: 'Which library?' }]],
+      [search('Spruce Library')],
+      [propose(['p1'])],
+    ]);
+    const { conversationId } = await ask(app, { message: 'The library by 5' });
+    await ask(app, { message: 'Spruce Library', conversationId, departAt: tonight });
+    const [first, second] = model.requests.map(({ input }) => JSON.stringify(input));
+    expect(first).not.toContain('Set with the controls');
+    expect(second).toContain('Set with the controls: leave at 22:30, travel mode drive.');
+  });
+
+  it('is read like any message when the conversation has expired', async () => {
+    const { app, model } = scripted([
+      [['ask_user', { about: 'request', text: 'Where would you like to go?' }]],
+    ]);
+    expect(await ask(app, { ...control, departAt: tonight })).toMatchObject({ type: 'question' });
+    expect(model.requests).toHaveLength(1);
+  });
+});
+
 describe('places and notes of the traveller', () => {
   const post = (path: string, body: object, app = api.buildApp()) =>
     request(app).post(path).set('Cookie', cookie).send(body);

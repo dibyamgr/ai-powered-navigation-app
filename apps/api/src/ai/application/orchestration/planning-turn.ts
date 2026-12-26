@@ -1,4 +1,10 @@
-import type { PlannerReply, PlannerRequest, PlaceSuggestion, RoutePlan } from '@app/contracts';
+import type {
+  PlannerReply,
+  PlannerRequest,
+  PlaceSuggestion,
+  RoutePlan,
+  TravelMode,
+} from '@app/contracts';
 import { DEFAULT_VISIT_MINUTES } from '@app/contracts';
 
 import type { MappingProvider } from '../../../modules/places/application/mapping-provider';
@@ -35,12 +41,34 @@ export type TurnOutcome = WithoutId<PlannerReply>;
 
 /** A time today that is already over, which the user has to correct. */
 class PassedTime {
-  readonly question: string;
-
-  constructor(time: string) {
-    this.question = `${spokenTime(time)} has already passed today. Should I plan for tomorrow, or do you want to leave now?`;
-  }
+  constructor(
+    /** HH:MM as the model read it. */
+    readonly time: string,
+    readonly tomorrow: string | undefined,
+  ) {}
 }
+
+type Moment = string | PassedTime | undefined;
+
+interface TimeProblem {
+  passed: string;
+  /** The same times, a day later. */
+  tomorrow: Timing;
+  /** What is left without the time that has passed. Empty means leaving now. */
+  instead: Timing;
+}
+
+/** A trip that is planned again takes its times and mode from the request, not from the model. */
+const UNSET = {
+  travelMode: null,
+  departAtTime: null,
+  departInMinutes: null,
+  leaveNow: false,
+  day: null,
+  arriveByTime: null,
+  arriveWithinMinutes: null,
+  dropDeadline: false,
+} satisfies Partial<ProposeTripArgs>;
 
 /** The turn used up its rounds without reaching a question or a proposal. */
 export class TurnLimitError extends Error {
@@ -101,7 +129,12 @@ export class PlanningTurn {
   }
 
   async run(): Promise<TurnOutcome> {
+    const { draft } = this.conversation;
     const input = await this.prepareInput();
+    if (this.request.isControlChange && draft) {
+      const outcome = await this.propose(draft);
+      if ('type' in outcome) return outcome;
+    }
     while (this.metrics.rounds < MAX_ROUNDS) {
       this.metrics.rounds += 1;
       const reply = await this.model.respond(
@@ -382,8 +415,6 @@ export class PlanningTurn {
   private async propose(args: ProposeTripArgs): Promise<TurnOutcome | { error: string }> {
     this.states.moveTo('validating');
     const { conversation } = this;
-    const timing = this.timing(args);
-    if (typeof timing === 'string') return this.ask('request', timing);
     const refs = [...(args.startRef ? [args.startRef] : []), ...args.stops.map((s) => s.placeRef)];
     for (const [index, ref] of refs.entries()) {
       const known = conversation.find(ref);
@@ -392,6 +423,15 @@ export class PlanningTurn {
       const choice = conversation.requiredChoice(known);
       if (choice) return this.askToChoose(choice);
     }
+
+    const mode = args.travelMode ?? this.request.mode;
+    conversation.draft = { ...args, ...UNSET };
+    const timing = this.timing(args);
+    if ('passed' in timing) {
+      conversation.settings = { ...conversation.settings, mode };
+      return this.askForTime(timing, mode);
+    }
+    conversation.settings = { ...timing, mode };
 
     const start = args.startRef ? conversation.find(args.startRef)?.place : undefined;
     const origin = start ? { location: start.location, place: start } : this.origin;
@@ -419,7 +459,6 @@ export class PlanningTurn {
     });
     this.states.moveTo('planning');
     try {
-      const mode = args.travelMode ?? this.request.mode;
       const route = await this.routes.planBetween({ origin, stops, mode }, timing);
       this.signal.throwIfAborted();
       this.states.moveTo('confirming');
@@ -447,11 +486,25 @@ export class PlanningTurn {
     return place ? { savePlace: { label: saveAs.label, place } } : {};
   }
 
-  /**
-   * The model only reads the times from the message; dates are worked out here. Returns the
-   * question to ask when a time has already passed.
-   */
-  private timing(args: ProposeTripArgs): Timing | string {
+  private askForTime({ passed, tomorrow, instead }: TimeProblem, mode: TravelMode): TurnOutcome {
+    this.states.moveTo('clarifying');
+    const spoken = (at: string) => spokenTime(clockTime(new Date(at), this.request.timeZone));
+    const alternative = instead.departAt
+      ? `leave at ${spoken(instead.departAt)}`
+      : instead.arriveBy
+        ? `be there by ${spoken(instead.arriveBy)}`
+        : 'do you want to leave now';
+    return {
+      type: 'question',
+      about: 'time',
+      text: `${spokenTime(passed)} has already passed today. Should I plan for tomorrow, or ${alternative}?`,
+      options: [],
+      time: { mode, options: [tomorrow, instead] },
+    };
+  }
+
+  /** The model only reads the times from the message; dates are worked out here. */
+  private timing(args: ProposeTripArgs): Timing | TimeProblem {
     const { request } = this;
     const departAt = args.leaveNow
       ? undefined
@@ -459,8 +512,9 @@ export class PlanningTurn {
     const arriveBy = args.dropDeadline
       ? undefined
       : this.moment(args.arriveByTime, args.arriveWithinMinutes, args.day, request.arriveBy);
-    if (departAt instanceof PassedTime) return departAt.question;
-    if (arriveBy instanceof PassedTime) return arriveBy.question;
+    if (departAt instanceof PassedTime || arriveBy instanceof PassedTime) {
+      return this.describeProblem(departAt, arriveBy);
+    }
     if (!departAt || !arriveBy || Date.parse(departAt) < Date.parse(arriveBy)) {
       return { departAt, arriveBy };
     }
@@ -469,18 +523,33 @@ export class PlanningTurn {
     return isDeadlineNew ? { arriveBy } : { departAt };
   }
 
+  private describeProblem(departAt: Moment, arriveBy: Moment): TimeProblem {
+    const passed = [departAt, arriveBy].find((moment) => moment instanceof PassedTime);
+    if (!passed) throw new Error('One of the times has passed');
+    const tomorrow = (moment: Moment) =>
+      moment instanceof PassedTime ? moment.tomorrow : undefined;
+    const usable = (moment: Moment) =>
+      typeof moment === 'string' && Date.parse(moment) > this.now.getTime() ? moment : undefined;
+    return {
+      passed: passed.time,
+      tomorrow: { departAt: tomorrow(departAt), arriveBy: tomorrow(arriveBy) },
+      instead: { departAt: usable(departAt), arriveBy: usable(arriveBy) },
+    };
+  }
+
   private moment(
     time: string | null,
     minutes: number | null,
     day: ProposeTripArgs['day'],
     current: string | undefined,
-  ): string | PassedTime | undefined {
+  ): Moment {
     if (minutes !== null) return new Date(this.now.getTime() + minutes * 60_000).toISOString();
     if (time === null) return current;
     // Repeating the current time must not move it to another day.
     if (current && day === null && this.clock(current) === time) return current;
-    const at = resolveTime(time, day, this.request.timeZone, this.now);
-    return at?.toISOString() ?? new PassedTime(time);
+    const on = (chosen: typeof day) =>
+      resolveTime(time, chosen, this.request.timeZone, this.now)?.toISOString();
+    return on(day) ?? new PassedTime(time, on('tomorrow'));
   }
 
   /** Visit length already set by the user. A former destination has none. */

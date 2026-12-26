@@ -1,5 +1,8 @@
 import type { Place, StopCategory } from '@app/contracts';
 
+import type { ProposeTripArgs } from '../../schemas/planner-tools';
+import type { TripSettings } from './trip-settings';
+
 const TTL_MS = 30 * 60_000;
 const MAX_CONVERSATIONS = 1_000;
 const MAX_MESSAGES = 8;
@@ -25,6 +28,10 @@ export class Conversation {
   readonly id = crypto.randomUUID();
   /** Options of the question that the user is currently answering. */
   openQuestion: Ambiguity | undefined;
+  /** Times and way of travelling that the last turn ended with. */
+  settings: TripSettings | undefined;
+  /** The trip last worked out, for planning it again at another time or in another way. */
+  draft: ProposeTripArgs | undefined;
   private readonly known: KnownPlace[] = [];
   private readonly ambiguities: Ambiguity[] = [];
   private readonly settled = new Set<string>();

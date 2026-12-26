@@ -17,6 +17,7 @@ import { ownPassages } from '../retrieval/own-notes';
 import type { ConversationStore } from './conversation';
 import { PlanningTurn } from './planning-turn';
 import type { TurnOutcome } from './planning-turn';
+import { describeControlChange } from './trip-settings';
 
 const MANUAL = 'You can still search for places and plan the trip yourself.';
 
@@ -48,6 +49,12 @@ export class PlannerService {
     const startedAt = performance.now();
     const signal = AbortSignal.timeout(timeoutMs);
     const conversation = conversations.open(userId, request.conversationId);
+    const { departAt, arriveBy, mode, timeZone } = request;
+    const settings = { departAt, arriveBy, mode };
+    const change =
+      conversation.settings && describeControlChange(conversation.settings, settings, timeZone);
+    if (change) conversation.addMessage('user', change);
+    conversation.settings = settings;
     conversation.addMessage('user', request.message);
     const [notes, savedPlaces] = await Promise.all([
       this.deps.notes.read(userId),
