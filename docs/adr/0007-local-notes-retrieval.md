@@ -34,6 +34,8 @@ Drivers ask about parking rules, entrances and accessibility. A language model a
 Users can add up to ten notes of their own, as text, Markdown or PDF, with up to 20,000 characters each.
 
 - The browser extracts the text, so no file is uploaded or stored and the API needs no file parser.
-- A note is split into passages of up to 800 characters and searched together with the reviewed notes. Vectors are held in memory only and calculated again after a restart.
+- A note is split into passages of up to 800 characters and searched together with the reviewed notes. A passage scores as its closest pair of neighbouring sentences. Vectors are held in memory only and calculated again after a restart.
+- Comparing whole passages missed details, because a passage of a travel note covers several topics. In a sample PDF, six of eight questions scored below the limit of 0.3; with sentence pairs, all eight scored above it and ranked first.
+- Ten notes of full length take about 2.4 seconds to prepare at the first question and 0.3 seconds afterwards.
 - Own notes count as outdated after 180 days and are cited as "Your own note", so that they are never mistaken for reviewed ones.
 - Scanned PDFs have no text and are refused. Reading them would need text recognition.

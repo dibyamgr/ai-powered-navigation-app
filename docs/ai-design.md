@@ -106,7 +106,7 @@ flowchart LR
 - **Evidence.** Code refuses sources that were not found and numbers that are not in the cited notes. It cannot detect every wrong statement without a number, so the interface shows the passage.
 - **Age.** The text of an outdated note reaches neither the model nor the user. Signal Hill is a real example: its only access sheet dates from April 2024.
 - **Untrusted text.** Notes are data. Hidden instructions are tested in a reviewed note (E23) and in one from the user (E35).
-- **Own notes.** A user can add travel notes as text, Markdown or PDF. They are searched only for that user, cited as "Your own note", and count as outdated after 180 days.
+- **Own notes.** A user can add travel notes as text, Markdown or PDF. They are searched only for that user, cited as "Your own note", and count as outdated after 180 days. A question is compared with pairs of neighbouring sentences, and the model then reads the whole passage around the best pair.
 
 The notes are in [local-notes.ts](../apps/api/src/ai/infrastructure/knowledge/local-notes.ts), and the choice of method is in [ADR-0007](adr/0007-local-notes-retrieval.md).
 
@@ -143,10 +143,10 @@ Measured with the live model and sample places on 2026-12-25; the method and all
 
 | Measure                                       | Result                                    |
 | --------------------------------------------- | ----------------------------------------- |
-| Runs that met the expected outcome            | 114 of 114                                |
-| Time per turn: median, 95th percentile, worst | 2.9 s, 4.3 s, 5.6 s, without map requests |
-| Tokens per turn                               | 3,157 in, 114 out                         |
-| Cost per turn                                 | About $0.0037, without map requests       |
+| Runs that met the expected outcome            | 117 of 117                                |
+| Time per turn: median, 95th percentile, worst | 2.9 s, 4.3 s, 5.5 s, without map requests |
+| Tokens per turn                               | 3,252 in, 111 out                         |
+| Cost per turn                                 | About $0.0038, without map requests       |
 
 Each turn writes one row to `evaluation_events`: prompt version, model, states, tool names, refused calls, tokens, time and outcome. It holds no message text, place or position.
 
