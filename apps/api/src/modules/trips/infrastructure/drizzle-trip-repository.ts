@@ -47,6 +47,7 @@ export class DrizzleTripRepository implements TripRepository {
           userId: trip.userId,
           title: trip.title,
           placeSource: trip.source,
+          travelMode: trip.mode,
           ...originColumns(trip.origin),
         })
         .returning({ id: trips.id, title: trips.title, createdAt: trips.createdAt });
@@ -86,6 +87,7 @@ export class DrizzleTripRepository implements TripRepository {
       source: trip.placeSource,
       route: {
         origin: toOrigin(trip),
+        mode: trip.travelMode,
         stops: rows.map(({ placeId, category, durationMinutes }) => ({
           placeId,
           category: StopCategorySchema.parse(category),

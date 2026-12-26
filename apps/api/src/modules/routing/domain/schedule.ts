@@ -1,4 +1,4 @@
-import type { Maneuver, RouteLeg } from '@app/contracts';
+import type { Maneuver, RouteLeg, TransitSegment } from '@app/contracts';
 
 interface ScheduledLeg {
   distanceMeters: number;
@@ -6,6 +6,7 @@ interface ScheduledLeg {
   /** Time spent at the place where this leg ends. */
   visitMinutes: number;
   maneuvers?: Maneuver[] | undefined;
+  segments?: TransitSegment[] | undefined;
 }
 
 export interface Schedule {
@@ -31,6 +32,7 @@ export function buildSchedule(legs: ScheduledLeg[], departAt: Date): Schedule {
       travelSeconds: leg.travelSeconds,
       arriveAt: new Date(departAt.getTime() + elapsed * 1000).toISOString(),
       ...(leg.maneuvers && { maneuvers: leg.maneuvers }),
+      ...(leg.segments && { segments: leg.segments }),
     };
   });
 

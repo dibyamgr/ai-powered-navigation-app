@@ -1,10 +1,14 @@
-import { Check, Sparkles } from 'lucide-react';
+import { Check } from 'lucide-react';
 
 import { Button } from '../../components/button';
 import { formatDistance, formatDuration, formatTime } from '../../lib/format';
-import { GoogleAttribution } from '../places/place-search';
+import { COMPANION_NAME } from '../companion/companion-message';
+import { Confetti } from '../companion/confetti';
+import { Puffin } from '../companion/puffin';
+import { GoogleAttribution } from '../places/place-facts';
 import { DeadlineStatus } from '../trip/deadline-notice';
 import { StopNumber } from '../trip/stop-number';
+import { TRAVEL_MODES } from '../trip/travel-modes';
 import type { NavigationSession } from './navigation-session';
 import { estimate } from './navigation-state';
 import type { NavigationState, RerouteReason, StopEstimate } from './navigation-state';
@@ -32,14 +36,15 @@ export function NavigationPanel({ session, onChangeTrip }: NavigationPanelProps)
   const hasArrived = state.status === 'arrived';
 
   return (
-    <section aria-label="Navigation" className="flex min-h-0 flex-1 flex-col">
+    <section aria-label="Navigation" className="relative flex min-h-0 flex-1 flex-col">
+      {hasArrived && <Confetti />}
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
         <div className="flex items-start gap-3">
           <div className="pt-1">
             <StopNumber index={next.tripIndex} />
           </div>
           <div className="min-w-0">
-            <p className="text-ink-soft text-sm font-semibold">{HEADINGS[state.status]}</p>
+            <p className="text-ink-soft text-sm font-semibold">{heading(state)}</p>
             <h2 className="text-2xl leading-tight font-bold tracking-tight">{name}</h2>
             <p className="text-ink-soft truncate text-sm">{address}</p>
           </div>
@@ -76,13 +81,12 @@ export function NavigationPanel({ session, onChangeTrip }: NavigationPanelProps)
         )}
 
         <div className="bg-ai-soft flex gap-3 rounded-2xl p-4">
-          <Sparkles
-            aria-hidden
-            size={20}
-            className={`text-ai mt-0.5 shrink-0 ${state.pending ? 'animate-pulse' : ''}`}
+          <Puffin
+            mood={hasArrived ? 'happy' : state.pending ? 'thinking' : 'idle'}
+            className="-my-1 h-14 w-13 shrink-0"
           />
           <div className="min-w-0">
-            <p className="text-ai text-sm font-bold">Trip updates</p>
+            <p className="text-ai text-sm font-bold">{COMPANION_NAME}, your guide</p>
             <p role="status">{statusMessage(state)}</p>
           </div>
         </div>
@@ -144,20 +148,19 @@ export function NavigationPanel({ session, onChangeTrip }: NavigationPanelProps)
   );
 }
 
-const HEADINGS: Record<NavigationState['status'], string> = {
-  driving: 'Driving to',
-  visiting: 'You are at',
-  arrived: 'You have arrived at',
-};
+function heading({ status, route }: NavigationState): string {
+  if (status === 'driving') return TRAVEL_MODES[route.mode].headingTo;
+  return status === 'visiting' ? 'You are at' : 'You have arrived at';
+}
 
 function statusMessage(state: NavigationState): string {
   if (state.pending) return REROUTE_MESSAGES[state.pending.reason];
   if (state.failedReason) return 'No new route yet. Trying again shortly.';
-  if (state.status === 'arrived') return 'That was the last stop. Trip complete!';
-  if (state.status === 'visiting') return 'Take your time, then continue when you are ready.';
+  if (state.status === 'arrived') return 'We made it! That was the last stop.';
+  if (state.status === 'visiting') return 'Take your time. I’ll be ready when you are.';
   if (state.isSignalWeak) return 'Weak location signal.';
   return state.fix
-    ? 'You are on route. Any change will appear here.'
+    ? 'We’re on route. I’ll tell you if anything changes.'
     : 'Waiting for your location…';
 }
 

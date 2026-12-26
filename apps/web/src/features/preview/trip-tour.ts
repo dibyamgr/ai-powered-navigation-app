@@ -2,7 +2,7 @@ import type { LatLng, RoutePlan } from '@app/contracts';
 
 import { bearingBetween, turnBetween } from '../../lib/geo';
 import type { CameraView, VehiclePose, VehicleSource } from '../map/vehicle';
-import { createTrack, pointAt } from '../navigation/track';
+import { createTrack, moverAt, pointAt } from '../navigation/track';
 import type { Track } from '../navigation/track';
 
 const MIN_SECONDS = 12;
@@ -110,7 +110,12 @@ export class TripTour implements VehicleSource {
 
   private poseAt(along: number, heading: number): VehiclePose {
     const { point, nextVertex } = pointAt(this.track, along);
-    return { location: point, heading, onPath: { path: this.track.path, nextVertex } };
+    return {
+      location: point,
+      heading,
+      mover: moverAt(this.track, along),
+      onPath: { path: this.track.path, nextVertex },
+    };
   }
 
   private publish(pose: VehiclePose): void {

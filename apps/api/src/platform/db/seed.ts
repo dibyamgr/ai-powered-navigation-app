@@ -47,7 +47,7 @@ try {
   if (visitor) {
     const service = new TripService(new DrizzleTripRepository(db), 'fake');
     for (const trip of SAMPLE_TRIPS) {
-      await service.save(visitor.userId, trip, crypto.randomUUID());
+      await service.save(visitor.userId, { ...trip, mode: 'drive' }, crypto.randomUUID());
     }
     process.stdout.write(`Added ${SAMPLE_TRIPS.length} sample trips to the most recent visitor\n`);
   } else {

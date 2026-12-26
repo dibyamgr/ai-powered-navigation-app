@@ -17,6 +17,7 @@ const place = {
   formattedAddress: '1 Example Road',
   location: { latitude: 47.5, longitude: -52.7 },
 };
+const drive = { mode: 'drive', departAt: new Date('2026-12-22T14:00:00Z') } as const;
 const points = [
   { lat: 1, lng: 1 },
   { lat: 2, lng: 2 },
@@ -96,7 +97,7 @@ describe('routes', () => {
         ],
       }),
     );
-    const route = await maps.computeRoute(points);
+    const route = await maps.computeRoute(points, drive);
     expect(route?.legs).toEqual([
       {
         distanceMeters: 1500,
@@ -117,14 +118,76 @@ describe('routes', () => {
     });
   });
 
+  it('asks for a walk without a traffic preference', async () => {
+    fetchMock.mockResolvedValue(reply({}));
+    await maps.computeRoute(points, { ...drive, mode: 'walk' });
+    expect(sentBody()).toMatchObject({ travelMode: 'WALK' });
+    expect(sentBody()).not.toHaveProperty('routingPreference');
+  });
+
+  it('arranges a bus leg along the clock, with the waiting that Google leaves out', async () => {
+    const ride = (from: string, to: string, departureTime: string, arrivalTime: string) => ({
+      distanceMeters: 2000,
+      transitDetails: {
+        stopDetails: {
+          departureStop: { name: from },
+          arrivalStop: { name: to },
+          departureTime,
+          arrivalTime,
+        },
+        headsign: 'Downtown',
+        transitLine: { name: 'Crosstown', nameShort: '10' },
+      },
+    });
+    fetchMock.mockResolvedValue(
+      reply({
+        routes: [
+          {
+            legs: [
+              {
+                distanceMeters: 4400,
+                duration: '1500s',
+                steps: [
+                  { distanceMeters: 100, staticDuration: '80s' },
+                  { distanceMeters: 200, staticDuration: '160s' },
+                  ride('A', 'B', '2026-12-22T14:10:00Z', '2026-12-22T14:20:00Z'),
+                  ride('B', 'C', '2026-12-22T14:22:00Z', '2026-12-22T14:30:00Z'),
+                  { distanceMeters: 100, staticDuration: '90s' },
+                ],
+              },
+            ],
+            polyline: { encodedPolyline: ENCODED },
+          },
+        ],
+      }),
+    );
+    const route = await maps.computeRoute(points.slice(0, 2), { ...drive, mode: 'transit' });
+    const [leg] = route?.legs ?? [];
+    expect(leg?.segments?.map(({ kind, seconds }) => [kind, seconds])).toEqual([
+      ['walk', 240],
+      ['wait', 360],
+      ['ride', 600],
+      ['wait', 120],
+      ['ride', 480],
+      ['walk', 90],
+    ]);
+    expect(leg?.segments?.[2]).toMatchObject({ line: '10', towards: 'Downtown', from: 'A' });
+    // 14:00:00 to 14:31:30.
+    expect(leg?.travelSeconds).toBe(1890);
+    expect(sentBody()).toMatchObject({
+      travelMode: 'TRANSIT',
+      departureTime: '2026-12-22T14:00:00.000Z',
+    });
+  });
+
   it('reports a missing route separately from a malformed one', async () => {
     fetchMock.mockResolvedValueOnce(reply({}));
-    expect(await maps.computeRoute(points)).toBeUndefined();
+    expect(await maps.computeRoute(points, drive)).toBeUndefined();
 
     fetchMock.mockResolvedValueOnce(
       reply({ routes: [{ legs: [], polyline: { encodedPolyline: ENCODED } }] }),
     );
-    await expect(maps.computeRoute(points)).rejects.toThrow(/not responding/);
+    await expect(maps.computeRoute(points, drive)).rejects.toThrow(/not responding/);
   });
 });
 

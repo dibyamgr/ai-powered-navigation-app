@@ -18,12 +18,16 @@ describe('RouteRequestSchema', () => {
     expect(withStops(MAX_STOPS + 2)).toBe(false);
   });
 
-  it('discards coordinates supplied for a place', () => {
+  it('discards coordinates supplied for a place and drives by default', () => {
     const parsed = RouteRequestSchema.parse({
       origin: { source: 'place', placeId: 'fake:cafe', location: { lat: 1, lng: 1 } },
       stops: [{ ...stop, location: { lat: 1, lng: 1 } }],
     });
-    expect(parsed).toEqual({ origin: { source: 'place', placeId: 'fake:cafe' }, stops: [stop] });
+    expect(parsed).toEqual({
+      origin: { source: 'place', placeId: 'fake:cafe' },
+      stops: [stop],
+      mode: 'drive',
+    });
   });
 });
 

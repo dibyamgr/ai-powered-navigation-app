@@ -124,6 +124,7 @@ export class PlanningTurn {
       currentDeadline: request.arriveBy
         ? clockTime(new Date(request.arriveBy), request.timeZone)
         : null,
+      currentTravelMode: request.mode,
       currentStops: stops,
       knownPlaces: conversation.places.map((known) => ({
         ...describe(known),
@@ -334,7 +335,8 @@ export class PlanningTurn {
     });
     this.states.moveTo('planning');
     try {
-      const route = await this.routes.planBetween(origin, stops, this.deadline(args));
+      const mode = args.travelMode ?? this.request.mode;
+      const route = await this.routes.planBetween({ origin, stops, mode }, this.deadline(args));
       this.signal.throwIfAborted();
       this.states.moveTo('confirming');
       return {

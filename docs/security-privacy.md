@@ -4,19 +4,20 @@
 
 There are no accounts, and no names, emails or passwords. Each browser gets an anonymous visitor ID.
 
-| Data                                              | Where it is                            | Kept for                                     |
-| ------------------------------------------------- | -------------------------------------- | -------------------------------------------- |
-| Visitor ID and session, as a keyed hash           | Database                               | 30 days after the last visit                 |
-| Saved trips: title, place IDs, order, visit time  | Database, only when the user saves     | 90 days, or until deleted                    |
-| Start point of a saved trip                       | Database, as coordinates or a place ID | With the trip                                |
-| Planner records: time, tokens, tool names, result | Database                               | 30 days                                      |
-| Save request keys, to prevent duplicates          | Database                               | 1 day                                        |
-| Conversation with the assistant                   | API memory                             | 30 minutes after the last message            |
-| Live position while driving                       | Browser memory                         | Until the drive ends                         |
-| Voice recording                                   | API memory                             | Until it is written down, 10 seconds at most |
-| Caller's IP address, for rate limits              | API memory                             | About a minute                               |
+| Data                                              | Where it is                            | Kept for                                              |
+| ------------------------------------------------- | -------------------------------------- | ----------------------------------------------------- |
+| Visitor ID and session, as a keyed hash           | Database                               | 30 days after the last visit                          |
+| Saved trips: title, place IDs, order, visit time  | Database, only when the user saves     | 90 days, or until deleted                             |
+| Start point of a saved trip                       | Database, as coordinates or a place ID | With the trip                                         |
+| Planner records: time, tokens, tool names, result | Database                               | 30 days                                               |
+| Save request keys, to prevent duplicates          | Database                               | 1 day                                                 |
+| Conversation with the assistant                   | API memory                             | 30 minutes after the last message                     |
+| Live position during a trip                       | Browser memory                         | Until the trip ends                                   |
+| Avatar and nickname                               | Browser storage; never sent            | Until "Delete all my data", or cleared in the browser |
+| Voice recording                                   | API memory                             | Until it is written down, 10 seconds at most          |
+| Caller's IP address, for rate limits              | API memory                             | About a minute                                        |
 
-A drive is not recorded. The API receives the current position only when a route is requested and does not store it. A trip saved from "my location" does store that one point, because the trip needs its start.
+A journey is not recorded. The API receives the current position only when a route is requested and does not store it. A trip saved from "my location" does store that one point, because the trip needs its start.
 
 Expired data is deleted when the API starts and then once a day.
 
@@ -25,7 +26,7 @@ Expired data is deleted when the API starts and then once a day.
 | Provider    | Receives                                                                                                                                                         | Does not receive                                |
 | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
 | OpenAI      | The user's messages, voice recordings and questions for the note search, local time, deadline, and the names, addresses and status of places in the conversation | Coordinates, place IDs, visitor ID, saved trips |
-| Google Maps | Search text, start point and stops from the API. The browser loads the map from Google directly, which reveals its IP address.                                   | Whole assistant messages, visitor ID            |
+| Google Maps | Search text, start point, stops and IDs of tapped places from the API. The browser loads the map from Google directly, which reveals its IP address.             | Whole assistant messages, visitor ID            |
 
 - The assistant states next to the text box that messages are processed by an AI service. The rest of the app works without it.
 - A voice recording is sent to OpenAI only after a press on the microphone, and is not stored by this application. The microphone is released when the recording ends.

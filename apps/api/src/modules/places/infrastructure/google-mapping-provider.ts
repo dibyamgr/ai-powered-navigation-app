@@ -3,10 +3,15 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
 
 import { PlaceSchema } from '@app/contracts';
-import type { Availability, LatLng, Maneuver, Place } from '@app/contracts';
+import type { Availability, LatLng, Maneuver, Place, TravelMode } from '@app/contracts';
 
 import { MappingProviderError } from '../application/mapping-provider';
-import type { ComputedRoute, MappingProvider } from '../application/mapping-provider';
+import type {
+  ComputedRoute,
+  MappingProvider,
+  TravelOptions,
+} from '../application/mapping-provider';
+import { GoogleTransitStepSchema, toSegments } from './google-transit';
 import { decodePolyline } from './polyline';
 
 const PLACES_URL = 'https://places.googleapis.com/v1/places';
@@ -27,6 +32,12 @@ const ROUTE_FIELDS = [
   'routes.legs.steps.navigationInstruction',
   'routes.polyline.encodedPolyline',
 ];
+const TRANSIT_FIELDS = ['routes.legs.steps.staticDuration', 'routes.legs.steps.transitDetails'];
+const TRAVEL_MODES: Record<TravelMode, string> = {
+  drive: 'DRIVE',
+  walk: 'WALK',
+  transit: 'TRANSIT',
+};
 const MAX_RESULTS = 8;
 const BIAS_RADIUS_METERS = 20_000;
 /** Two attempts at place lookup and routing must fit within the client's 12 s limit. */
@@ -48,8 +59,7 @@ const GooglePlaceSchema = z.object({
 
 const GoogleStepsSchema = z
   .array(
-    z.object({
-      distanceMeters: z.number().default(0),
+    GoogleTransitStepSchema.extend({
       navigationInstruction: z
         .object({ maneuver: z.string().default(''), instructions: z.string().default('') })
         .optional(),
@@ -113,16 +123,21 @@ export class GoogleMappingProvider implements MappingProvider {
     return reply === undefined ? undefined : toPlace(parse(GooglePlaceSchema, reply));
   }
 
-  async computeRoute(points: LatLng[]): Promise<ComputedRoute | undefined> {
+  async computeRoute(
+    points: LatLng[],
+    { mode, departAt }: TravelOptions,
+  ): Promise<ComputedRoute | undefined> {
     const waypoints = points.map((point) => ({ location: { latLng: toGoogle(point) } }));
     const reply = await this.request(ROUTES_URL, {
-      fields: ROUTE_FIELDS,
+      fields: mode === 'transit' ? [...ROUTE_FIELDS, ...TRANSIT_FIELDS] : ROUTE_FIELDS,
       body: {
         origin: waypoints[0],
         intermediates: waypoints.slice(1, -1),
         destination: waypoints.at(-1),
-        travelMode: 'DRIVE',
-        routingPreference: 'TRAFFIC_AWARE',
+        travelMode: TRAVEL_MODES[mode],
+        // Google rejects a traffic preference for the other modes.
+        ...(mode === 'drive' && { routingPreference: 'TRAFFIC_AWARE' }),
+        ...(mode === 'transit' && { departureTime: departAt.toISOString() }),
         // The default outline cuts corners, which would look like leaving the route.
         polylineQuality: 'HIGH_QUALITY',
       },
@@ -133,11 +148,17 @@ export class GoogleMappingProvider implements MappingProvider {
       throw new MappingProviderError('Route reply has an unexpected number of legs');
     }
     return {
-      legs: route.legs.map((leg) => ({
-        distanceMeters: Math.round(leg.distanceMeters),
-        travelSeconds: Math.round(Number.parseFloat(leg.duration)),
-        maneuvers: toManeuvers(leg.steps),
-      })),
+      legs: route.legs.map((leg) => {
+        const segments = mode === 'transit' ? toSegments(leg.steps, departAt) : undefined;
+        return {
+          distanceMeters: Math.round(leg.distanceMeters),
+          travelSeconds: segments
+            ? segments.reduce((total, { seconds }) => total + seconds, 0)
+            : Math.round(Number.parseFloat(leg.duration)),
+          maneuvers: toManeuvers(leg.steps),
+          ...(segments && { segments }),
+        };
+      }),
       path: decodePath(route.polyline.encodedPolyline),
     };
   }

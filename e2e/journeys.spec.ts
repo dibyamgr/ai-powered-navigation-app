@@ -27,6 +27,8 @@ test('plans a late trip by description, fixes it, and drives it to the end', asy
   await button(page, /Choose North Clinic/).click();
   await button(page, 'Use this trip').click();
   await expect(page.getByText(/late for/)).toBeVisible();
+  // Contrast cannot be measured behind controls that are scrolled out of sight.
+  await page.getByText('How are we getting there?').scrollIntoViewIfNeeded();
   await expectAccessible(page);
   await expectNoSidewaysScroll(page);
 
@@ -39,7 +41,7 @@ test('plans a late trip by description, fixes it, and drives it to the end', asy
   await expectAccessible(page);
   await expectNoSidewaysScroll(page);
   await button(page, 'Simulate drive').click();
-  await expect(page.getByText('Simulated drive, faster than real time')).toBeVisible();
+  await expect(page.getByText('Simulated trip, faster than real time')).toBeVisible();
   const rerouted = waitForRouteRequest(page);
   await button(page, 'Take a wrong turn').click();
   await rerouted;
@@ -177,4 +179,66 @@ test('works with the keyboard alone', async ({ page }) => {
   await page.keyboard.type('Take me to Spruce Library');
   await page.keyboard.press('Enter');
   await expect(page.getByText(/Where are you starting from/)).toBeVisible();
+});
+
+test('changes how to travel and shows each way on the map', async ({ page }) => {
+  await page.goto('/');
+  await chooseStartOnMap(page);
+  await button(page, 'Fuel').click();
+  await button(page, 'Add Harbour Fuel').click();
+  await button(page, 'Show route').click();
+  await expect(page.getByText(/min driving/)).toBeVisible();
+
+  const choose = (mode: string) =>
+    page
+      .getByRole('group', { name: /getting there/ })
+      .getByText(mode)
+      .click();
+  await choose('Walk');
+  await expect(page.getByText(/walking/).first()).toBeVisible();
+  await choose('Bus');
+  await expect(page.getByText(/^Bus S1/).first()).toBeVisible();
+  await expectAccessible(page);
+  await expectNoSidewaysScroll(page);
+
+  await button(page, 'Simulate bus trip').first().click();
+  await expect(page.getByText(/for bus S1/)).toBeVisible();
+  await expectAccessible(page);
+});
+
+test('starts at a tapped spot and opens a stop from its pin', async ({ page }) => {
+  await page.goto('/');
+  const map = page.getByRole('application');
+  const { width } = (await map.boundingBox()) ?? { width: 0 };
+  // The panel covers the left side on a wide screen.
+  await map.click({ position: { x: width - 120, y: 120 } });
+  await expectAccessible(page);
+  await button(page, 'Start here').click();
+  await expect(page.getByText('Your spot on the map')).toBeVisible();
+
+  await button(page, 'Fuel').click();
+  await button(page, 'Add Harbour Fuel').click();
+  await page.getByTestId('stop-marker').click();
+  const card = page.getByRole('region', { name: 'Harbour Fuel' });
+  await expect(card).toBeVisible();
+  await expectAccessible(page);
+  await card.getByRole('button', { name: 'Remove from trip' }).click();
+  await expect(page.getByTestId('stop-marker')).toHaveCount(0);
+});
+
+test('keeps still for visitors who ask for less motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  await chooseStartOnMap(page);
+  await page.waitForTimeout(1000);
+  const running = await page.evaluate(() =>
+    document
+      .getAnimations()
+      .filter(({ playState }) => playState === 'running')
+      .map((animation) => {
+        const { target } = animation.effect as KeyframeEffect;
+        return `${target?.getAttribute('class') ?? ''} ${JSON.stringify(animation.effect?.getTiming())}`;
+      }),
+  );
+  expect(running).toEqual([]);
 });

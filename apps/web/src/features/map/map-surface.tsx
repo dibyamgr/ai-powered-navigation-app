@@ -1,15 +1,20 @@
 import { memo, useState } from 'react';
 
-import type { LatLng, RoutePlan } from '@app/contracts';
+import type { LatLng, RoutePlan, StopCategory } from '@app/contracts';
 
+import type { AvatarId } from '../traveller/avatar';
 import { GoogleMapSurface } from './google-map-surface';
 import { SchematicMap } from './schematic-map';
+import type { MapSelection } from './use-map-selection';
 import type { VehicleSource } from './vehicle';
 
 export interface MapStop {
   id: string;
   location: LatLng;
   name: string;
+  category?: StopCategory | undefined;
+  /** Shown next to the name, once a route exists. */
+  time?: string | undefined;
   /** Zero-based number in the whole trip. */
   index: number;
 }
@@ -22,7 +27,16 @@ export interface MapSurfaceProps {
   route?: RoutePlan | undefined;
   /** Set while driving. The map then follows it instead of showing the whole route. */
   vehicle?: VehicleSource | undefined;
+  avatar: AvatarId;
+  isPicking: boolean;
+  /** Stop that is pointed at, in the list or on the map. */
+  activeStopId?: string | undefined;
+  /** Moves the map once for every new object. */
+  focus?: { location: LatLng } | undefined;
   onCenterChange: (center: LatLng) => void;
+  onStopPoint: (id: string | undefined) => void;
+  onStopSelect: (id: string) => void;
+  onTap: (selection: MapSelection) => void;
 }
 
 const apiKey = import.meta.env.VITE_GOOGLE_MAPS_BROWSER_KEY;
@@ -34,10 +48,9 @@ const mapId = import.meta.env.VITE_GOOGLE_MAP_ID;
  * leaves them out.
  */
 export const MapSurface = memo(function MapSurface({
-  isPicking,
   hasGoogleContent,
   ...props
-}: MapSurfaceProps & { isPicking: boolean; hasGoogleContent: boolean }) {
+}: MapSurfaceProps & { hasGoogleContent: boolean }) {
   const [googleFailed, setGoogleFailed] = useState(false);
 
   return (
@@ -58,7 +71,7 @@ export const MapSurface = memo(function MapSurface({
           isContentHidden={hasGoogleContent}
         />
       )}
-      {isPicking && (
+      {props.isPicking && (
         <svg
           aria-hidden
           viewBox="0 0 48 48"

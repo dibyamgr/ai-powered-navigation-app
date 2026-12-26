@@ -33,7 +33,7 @@ const place = (name: string, lat: number): Place => ({
 });
 const PLACES = [place('Harbour Fuel', 47.5815), place('North Clinic', 47.6015)];
 
-function planFor({ origin, stops }: RouteRequest): RoutePlan {
+function planFor({ origin, stops, mode }: RouteRequest): RoutePlan {
   const from = origin.source === 'place' ? START : origin.location;
   const planned = stops.flatMap(({ placeId, ...stop }) => {
     const found = PLACES.find((item) => item.placeId === placeId);
@@ -41,6 +41,7 @@ function planFor({ origin, stops }: RouteRequest): RoutePlan {
   });
   return {
     source: 'fake',
+    mode,
     origin: { location: from },
     stops: planned,
     legs: planned.map(() => ({ distanceMeters: 2226, travelSeconds: 600, arriveAt: NOW })),
@@ -166,10 +167,15 @@ it('returns to planning from the current position with the remaining stops', asy
   await press('Start navigation');
   await moveTo(47.5814);
   await press('Change trip');
-  expect(screen.getByText('47.5814, -52.7126')).toBeTruthy();
   const stops = screen.getByRole('list', { name: 'Stops' }).textContent;
   expect(stops).toContain('North Clinic');
   expect(stops).not.toContain('Harbour Fuel');
+
+  await press('Show route');
+  expect(routeRequests.at(-1)?.origin).toEqual({
+    source: 'device',
+    location: { lat: 47.5814, lng: START.lng },
+  });
 });
 
 it('explains why it cannot follow the position without permission', async () => {
@@ -181,7 +187,7 @@ it('explains why it cannot follow the position without permission', async () => 
 it('labels a simulated drive and never asks for the real position', async () => {
   const watch = vi.spyOn(navigator.geolocation, 'watchPosition');
   await press('Simulate drive');
-  expect(screen.getByText('Simulated drive, faster than real time')).toBeTruthy();
+  expect(screen.getByText('Simulated trip, faster than real time')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Take a wrong turn' })).toBeTruthy();
   expect(watch).not.toHaveBeenCalled();
 });

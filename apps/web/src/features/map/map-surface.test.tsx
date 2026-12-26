@@ -14,8 +14,12 @@ it.each([
       initialCenter={{ lat: 47.56, lng: -52.71 }}
       stops={[{ id: '1', name: 'Stop', index: 0, location: { lat: 47.56, lng: -52.72 } }]}
       isPicking={false}
+      avatar="maple"
       hasGoogleContent={hasGoogleContent}
       onCenterChange={() => undefined}
+      onStopPoint={() => undefined}
+      onStopSelect={() => undefined}
+      onTap={() => undefined}
     />,
   );
   expect(screen.queryAllByTestId('stop-marker')).toHaveLength(count);

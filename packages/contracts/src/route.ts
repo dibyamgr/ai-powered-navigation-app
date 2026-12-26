@@ -14,6 +14,11 @@ export const PlaceSearchResultSchema = z.object({ places: z.array(PlaceSchema) }
 
 const placeId = PlaceSchema.shape.placeId;
 
+export const TravelModeSchema = z.enum(['drive', 'walk', 'transit']);
+
+/** Reads one place again, for example after it was tapped on the map. */
+export const PlaceLookupRequestSchema = z.object({ placeId });
+
 /** Places are referenced by ID so that the server, not the client, supplies their coordinates. */
 export const RouteOriginSchema = z.discriminatedUnion('source', [
   z.object({ source: z.literal('device'), location: LatLngSchema }),
@@ -36,6 +41,7 @@ export const RouteRequestSchema = z.object({
     .max(MAX_STOPS + 1),
   /** Latest arrival at the destination. */
   arriveBy: z.iso.datetime({ offset: true }).optional(),
+  mode: TravelModeSchema.default('drive'),
 });
 
 export const ManeuverSchema = z.object({
@@ -55,12 +61,35 @@ export const ManeuverSchema = z.object({
   metersIntoLeg: z.number().int().nonnegative(),
 });
 
+const seconds = z.number().int().nonnegative();
+const distanceMeters = z.number().int().nonnegative();
+
+/** Part of a leg by bus. */
+export const TransitSegmentSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('walk'), seconds, distanceMeters }),
+  z.object({ kind: z.literal('wait'), seconds }),
+  z.object({
+    kind: z.literal('ride'),
+    seconds,
+    distanceMeters,
+    /** Number or name shown on the bus. */
+    line: z.string(),
+    towards: z.string(),
+    from: z.string(),
+    to: z.string(),
+    departAt: z.iso.datetime(),
+    arriveAt: z.iso.datetime(),
+  }),
+]);
+
 export const RouteLegSchema = z.object({
   distanceMeters: z.number().int().nonnegative(),
   travelSeconds: z.number().int().nonnegative(),
   arriveAt: z.iso.datetime(),
-  /** In driving order. Absent when the provider gives no directions. */
+  /** In travel order. Absent when the provider gives no directions. */
   maneuvers: z.array(ManeuverSchema).optional(),
+  /** Covers the whole leg in travel order. Present only when travelling by bus. */
+  segments: z.array(TransitSegmentSchema).optional(),
 });
 
 const slackSeconds = z.number().int();
@@ -82,6 +111,7 @@ export const DeadlineCheckSchema = z.object({
 
 export const RoutePlanSchema = z.object({
   source: DataSourceSchema,
+  mode: TravelModeSchema,
   origin: z.object({ location: LatLngSchema, place: PlaceSchema.optional() }),
   stops: z.array(RouteStopSchema.omit({ placeId: true }).extend({ place: PlaceSchema })),
   /** `legs[i]` ends at `stops[i]`. */
@@ -96,6 +126,9 @@ export const RoutePlanSchema = z.object({
   deadline: DeadlineCheckSchema.optional(),
 });
 
+export type TravelMode = z.infer<typeof TravelModeSchema>;
+export type TransitSegment = z.infer<typeof TransitSegmentSchema>;
+export type PlaceLookupRequest = z.infer<typeof PlaceLookupRequestSchema>;
 export type PlaceSearchRequest = z.infer<typeof PlaceSearchRequestSchema>;
 export type PlaceSearchResult = z.infer<typeof PlaceSearchResultSchema>;
 export type RouteOrigin = z.infer<typeof RouteOriginSchema>;

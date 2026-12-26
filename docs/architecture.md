@@ -72,12 +72,17 @@ sequenceDiagram
 | ---------------------------------- | -------------------------------------------------- |
 | `POST`, `DELETE /api/session`      | Start or resume a session; delete all data         |
 | `POST /api/places/search`          | Search by name, address or category                |
+| `POST /api/places/lookup`          | Details of a place tapped on the map               |
 | `POST /api/planner`                | Turn a message into a question or a suggested trip |
 | `POST /api/routes`                 | Route and arrival times for ordered stops          |
 | `GET`, `POST`, `DELETE /api/trips` | List, save or delete all trips                     |
 | `GET`, `DELETE /api/trips/:tripId` | Read or delete one trip                            |
 
 Saved trips hold place IDs only; see [ADR-0004](adr/0004-store-place-references.md).
+
+A trip is made by car, on foot or by bus. The mapping provider receives all stops of a drive or walk in one request. A bus trip is planned leg by leg, each starting when the visit before it ends; see [ADR-0009](adr/0009-travel-modes.md).
+
+A tap on the map gives the browser only a place ID or a point. The API looks up the ID, so a tapped place carries the same checked details as a searched one.
 
 ## AI layer
 
@@ -191,24 +196,24 @@ The browser follows the position and decides when a new route is needed. The API
 
 ```mermaid
 stateDiagram-v2
-  [*] --> driving: start
-  driving --> driving: new route
-  driving --> visiting: stop reached
-  visiting --> driving: continue, or 300 m away
-  driving --> arrived: destination reached
+  [*] --> travelling: start
+  travelling --> travelling: new route
+  travelling --> visiting: stop reached
+  visiting --> travelling: continue, or 300 m away
+  travelling --> arrived: destination reached
   arrived --> [*]
 ```
 
 A new route is requested in these cases:
 
-| Case            | Rule                                                                                    |
-| --------------- | --------------------------------------------------------------------------------------- |
-| Off route       | Three positions in a row more than 50 m from the route, plus the accuracy of the signal |
-| Leaving a stop  | The user continues, or drives 300 m away                                                |
-| Skipping a stop | On request; the destination cannot be skipped                                           |
-| Traffic         | Every five minutes                                                                      |
+| Case            | Rule                                                                                                        |
+| --------------- | ----------------------------------------------------------------------------------------------------------- |
+| Off route       | Three positions in a row more than 50 m from the route, plus the accuracy of the signal; not on board a bus |
+| Leaving a stop  | The user continues, or moves 300 m away                                                                     |
+| Skipping a stop | On request; the destination cannot be skipped                                                               |
+| Traffic         | Every five minutes, only by car                                                                             |
 
-Positions less accurate than 100 m are ignored. If a request fails, the old route stays in use and the request is repeated after 15 seconds. Between requests, arrival times are the provider's times scaled by the distance left. Positions come from either the device or a simulated drive, through the same interface.
+Positions less accurate than 100 m are ignored. If a request fails, the old route stays in use and the request is repeated after 15 seconds. Between requests, arrival times are the provider's times scaled by the distance left. By bus, they are never earlier than the timetable. Positions come from either the device or a simulated trip, through the same interface.
 
 Three kinds of state are kept apart, so that smooth movement does not redraw the interface:
 
@@ -216,11 +221,13 @@ Three kinds of state are kept apart, so that smooth movement does not redraw the
 | ------------------ | -------------------------------------------------------- | ------------------------ |
 | Received positions | `position-source.ts`                                     | About once a second      |
 | Trip progress      | `navigation-session.ts`, read by React through selectors | With each position       |
-| Vehicle and camera | `vehicle-motion.ts`, `follow-camera.ts`, outside React   | Every frame while moving |
+| Marker and camera  | `vehicle-motion.ts`, `follow-camera.ts`, outside React   | Every frame while moving |
 
-The vehicle glides between two received positions along the road and never ahead of the latest one. The map, markers and route lines are created once and then updated in place.
+The marker is a car, a bus or the traveller's avatar on foot, depending on the part of the route (`track.ts`). It glides between two received positions along the road and never ahead of the latest one. The map, markers and route lines are created once and then updated in place.
 
-The route preview (`trip-tour.ts`) drives the same map code as a second kind of vehicle, with a higher camera. It shows the plan only and never uses the real position.
+Each leg has its own colour, shared by its line, pin and timeline. Walks are dotted. The lines are drawn slightly to the right of the road, so that the way there and the way back stay visible side by side (`route-pieces.ts`).
+
+The route preview (`trip-tour.ts`) uses the same map code, with a higher camera. It shows the plan only and never uses the real position.
 
 ## Database
 
@@ -242,6 +249,7 @@ erDiagram
     uuid user_id FK
     trip_status status
     text title
+    travel_mode travel_mode
     origin_source origin_source
     float origin_lat
     float origin_lng

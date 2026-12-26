@@ -49,6 +49,7 @@ export const sessions = pgTable(
 export const tripStatus = pgEnum('trip_status', ['planned', 'active', 'completed', 'cancelled']);
 
 export const originSource = pgEnum('origin_source', ['device', 'manual', 'place']);
+export const travelMode = pgEnum('travel_mode', ['drive', 'walk', 'transit']);
 export const placeSource = pgEnum('place_source', ['google', 'fake']);
 
 /**
@@ -69,6 +70,7 @@ export const trips = pgTable(
     originPlaceId: text('origin_place_id'),
     /** Provider that issued the place IDs of this trip. */
     placeSource: placeSource('place_source').notNull(),
+    travelMode: travelMode('travel_mode').notNull().default('drive'),
     constraints: jsonb('constraints').$type<TripConstraint[]>().notNull().default([]),
     createdAt: createdAt(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),

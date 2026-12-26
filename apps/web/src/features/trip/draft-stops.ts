@@ -1,5 +1,5 @@
 import { DEFAULT_VISIT_MINUTES, MAX_STOPS } from '@app/contracts';
-import type { Place, RoutePlan, RouteRequest, StopCategory } from '@app/contracts';
+import type { Place, RoutePlan, RouteRequest, StopCategory, TravelMode } from '@app/contracts';
 
 import { toRouteOrigin } from '../location/start-point';
 import type { StartPoint } from '../location/start-point';
@@ -57,6 +57,7 @@ export function draftStopsReducer(stops: DraftStop[], action: DraftStopsAction):
 export function toRouteRequest(
   start: StartPoint,
   stops: DraftStop[],
+  mode: TravelMode,
   arriveBy?: string,
 ): RouteRequest {
   return {
@@ -68,5 +69,6 @@ export function toRouteRequest(
       durationMinutes: index === stops.length - 1 ? 0 : durationMinutes,
     })),
     arriveBy,
+    mode,
   };
 }

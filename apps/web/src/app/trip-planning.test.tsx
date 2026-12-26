@@ -29,8 +29,9 @@ const find = (id: string) => {
   if (!found) throw new Error(`Unknown place ${id}`);
   return found;
 };
-const planFor = ({ origin, stops, arriveBy }: RouteRequest): RoutePlan => ({
+const planFor = ({ origin, stops, arriveBy, mode }: RouteRequest): RoutePlan => ({
   source: 'fake',
+  mode,
   origin:
     origin.source === 'place'
       ? { location: find(origin.placeId).location, place: find(origin.placeId) }
@@ -93,6 +94,7 @@ function respond({ method, path, body }: Call): Response {
           origin: origin ?? { source: 'place', placeId: CLINIC.placeId },
           stops: [{ placeId: FUEL.placeId, category: 'fuel', durationMinutes: 0 }],
           arriveBy,
+          mode: 'drive',
         }),
       );
     }
@@ -171,6 +173,50 @@ describe('planning a trip', () => {
     expect(screen.getByTestId('route-line')).toBeTruthy();
     expect(screen.getAllByTestId('stop-marker')).toHaveLength(2);
     expect(screen.getByText(/these places are invented/)).toBeTruthy();
+  });
+
+  it('starts where the crosshair was put', async () => {
+    await press('Choose on map');
+    screen.getByRole('application').focus();
+    await userEvent.keyboard('{ArrowUp}');
+    await press('Set start here');
+    await addPlace(FUEL.name);
+    await press('Show route');
+    await screen.findByText(/driving/);
+    const { origin } = RouteRequestSchema.parse(callsTo('POST', '/api/routes')[0]?.body);
+    if (origin.source !== 'manual') throw new Error('expected a point');
+    expect(origin.location.lat).toBeCloseTo(47.5665);
+  });
+
+  it('plans again at once when the way to travel changes', async () => {
+    await planTrip();
+    await userEvent.click(screen.getByRole('radio', { name: 'Walk' }));
+    expect(await screen.findByText(/walking/)).toBeTruthy();
+    const modes = callsTo('POST', '/api/routes').map(
+      ({ body }) => RouteRequestSchema.parse(body).mode,
+    );
+    expect(modes).toEqual(['drive', 'walk']);
+  });
+
+  it('opens a card for a pin, from which the stop can be removed', async () => {
+    await planTrip();
+    const [pin] = screen.getAllByTestId('stop-marker');
+    if (!pin) throw new Error('Missing pin');
+    await userEvent.click(pin);
+    const card = screen.getByRole('region', { name: FUEL.name });
+    expect(card.textContent).toContain('Stop 1');
+    await press('Remove from trip');
+    expect(screen.queryByRole('button', { name: 'Remove Harbour Fuel' })).toBeNull();
+    expect(screen.queryByRole('region', { name: FUEL.name })).toBeNull();
+  });
+
+  it('starts from a tapped spot on the map', async () => {
+    const map = screen.getByRole('application').querySelector('svg');
+    if (!map) throw new Error('Missing map');
+    await userEvent.click(map);
+    await press('Start here');
+    expect(screen.getByText('Your spot on the map')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Spot on the map' })).toBeNull();
   });
 
   it('removes outdated times when the stops change', async () => {
@@ -367,7 +413,7 @@ describe('an existing saved trip', () => {
   it('reopens with a fresh route, even when it began at a device position', async () => {
     await press('Open Clinic visit');
     expect(await screen.findByText(/driving/)).toBeTruthy();
-    expect(screen.getByText('Point chosen on the map')).toBeTruthy();
+    expect(screen.getByText('Your spot on the map')).toBeTruthy();
   });
 
   it('explains why a sample trip cannot be opened with another provider', async () => {

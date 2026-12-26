@@ -5,6 +5,7 @@ import type { TripSummary } from '@app/contracts';
 import { Button } from '../../components/button';
 import { ErrorNotice } from '../../components/error-notice';
 import { formatDate } from '../../lib/format';
+import { forgetTraveller } from '../traveller/use-traveller';
 import { useDeleteAllData, useDeleteTrips, useSavedTrips } from './use-saved-trips';
 
 interface SavedTripsPanelProps {
@@ -18,6 +19,7 @@ export function SavedTripsPanel({ hasSession, isOpening, onOpen }: SavedTripsPan
   const remove = useDeleteTrips();
   // Loading the page again clears the trip on screen and starts a new session.
   const removeAll = useDeleteAllData(() => {
+    forgetTraveller();
     window.location.reload();
   });
   const trips = data?.trips ?? [];
@@ -33,7 +35,10 @@ export function SavedTripsPanel({ hasSession, isOpening, onOpen }: SavedTripsPan
       )}
       <ul className="divide-line divide-y">
         {trips.map((trip) => (
-          <li key={trip.id} className="space-y-3 py-4 first:pt-0">
+          <li
+            key={trip.id}
+            className="hover:bg-mist -mx-2 space-y-3 rounded-xl px-2 py-4 transition-colors"
+          >
             <div className="text-sm">
               <p className="text-base leading-snug font-bold">{trip.title}</p>
               <p className="text-ink-soft">

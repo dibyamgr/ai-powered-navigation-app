@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import type { StopCategory } from '@app/contracts';
+import type { StopCategory, TravelMode } from '@app/contracts';
 
 import { CONTEXT_PREFIX } from '../prompts/planner-prompt';
 import type { ModelProvider, ModelReply, ModelRequest } from '../ports/model-provider';
@@ -16,6 +16,12 @@ const DESTINATION =
   /\bto (?:the )?([\p{L}' ]+?)(?= and | with | by | before | in \d| then | stopping |[,.]|$)/iu;
 const CLOCK = /\b(?:by|before) (\d{1,2})(?::(\d{2}))? ?(am|pm)?\b/i;
 const WITHIN = /\b(?:in|within) (\d{1,3}) min/i;
+
+const MODES: [RegExp, TravelMode][] = [
+  [/\b(bus|transit)\b/i, 'transit'],
+  [/\b(walk|on foot)\b/i, 'walk'],
+  [/\b(drive|by car)\b/i, 'drive'],
+];
 
 /** Questions that the notes may answer, such as "Where can I park downtown?". */
 const NOTE_QUESTION = /\b(park(ing)?|wheelchair|accessible|elevators?|washrooms?)\b.*\?/i;
@@ -82,6 +88,7 @@ export class FakeModelProvider implements ModelProvider {
       {
         startRef: null,
         stops: stops.map(({ placeRef }) => ({ placeRef, durationMinutes: null })),
+        travelMode: MODES.find(([pattern]) => pattern.test(text))?.[1] ?? null,
         arriveByTime: clockDeadline(text),
         arriveWithinMinutes: Number(WITHIN.exec(text)?.[1]) || null,
         dropDeadline: false,
