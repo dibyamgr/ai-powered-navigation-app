@@ -100,34 +100,106 @@ The model has six tools: search for places, search notes, answer from those note
 | Shared  | Zod schemas that check data on both sides                                  |
 | Quality | Vitest, Supertest, Playwright, Docker Compose, GitHub Actions              |
 
-## Run locally
+## Set up
 
-Requires Docker and Node.js 24, or 22.12 and later 22.x versions.
+There are three ways to try it. The first two need no keys.
 
-```bash
-npm install
-cp .env.example .env   # then set SESSION_SECRET, e.g. with: openssl rand -base64 48
-docker compose up --detach --wait postgres
-npm run db:migrate
-npm run dev
-```
+| Way                           | You need           | You get                                               |
+| ----------------------------- | ------------------ | ----------------------------------------------------- |
+| [Live site](#1-live-site)     | A browser          | Real places, routes and AI                            |
+| [Docker](#2-docker)           | Docker             | The complete app with sample places, on your computer |
+| [Development](#3-development) | Docker and Node.js | The same, reloading as you edit the code              |
 
-Open http://localhost:5173. Without Google Maps keys, the app uses invented sample places around St. John's and shows a coordinate grid instead of streets. After opening the app once, `npm run db:seed` adds two sample trips to it.
+### 1. Live site
 
-To use Google Maps, set these in `.env` and restart:
+Open **https://wayfinder-ai-navigation-app.vercel.app**.
 
-| Variable                       | Value                                                                  |
-| ------------------------------ | ---------------------------------------------------------------------- |
-| `MAPS_PROVIDER`                | `google`                                                               |
-| `GOOGLE_MAPS_SERVER_KEY`       | Server key limited to Places API (New), Routes API and Geocoding API   |
-| `VITE_GOOGLE_MAPS_BROWSER_KEY` | Browser key limited to the Maps JavaScript API and your site's address |
-| `VITE_GOOGLE_MAP_ID`           | Map ID from the Google Cloud console                                   |
+### 2. Docker
 
-To use the AI planner, set `AI_PROVIDER=openai` and `OPENAI_API_KEY`. Messages and place names are then sent to OpenAI.
+1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and start it.
+2. Download the project and start it. The first start takes a few minutes.
 
-To run the complete stack in containers instead, use `docker compose up --build` and open http://localhost:8080.
+   ```bash
+   git clone https://github.com/dibyamgr/ai-powered-navigation-app.git
+   cd ai-powered-navigation-app
+   docker compose up --build --detach --wait web
+   ```
 
-To try the API itself, open `/api/docs/` under either address. The [API reference](docs/api.md) has examples.
+3. Open **http://localhost:8080**. The API reference is at http://localhost:8080/api/docs/.
+
+This starts PostgreSQL, creates its tables, then starts the API and the web app. No `.env` file is needed.
+
+| To                              | Run                             |
+| ------------------------------- | ------------------------------- |
+| See what is running             | `docker compose ps --all`       |
+| Read the API's messages         | `docker compose logs api`       |
+| Stop, and keep saved trips      | `docker compose down`           |
+| Stop, and delete all saved data | `docker compose down --volumes` |
+
+### 3. Development
+
+1. Install Docker Desktop and Node.js 24, or 22.12 and later 22.x versions. Start Docker.
+2. Clone the project as above, then prepare it once:
+
+   ```bash
+   npm install
+   cp .env.example .env
+   docker compose up --detach --wait postgres
+   npm run db:migrate
+   ```
+
+3. Start the app, and open **http://localhost:5173**:
+
+   ```bash
+   npm run dev
+   ```
+
+Press Ctrl+C to stop. Next time, start PostgreSQL again and run `npm run dev`. After opening the app once, `npm run db:seed` adds two sample trips.
+
+### What works without keys
+
+![The offline map of St. John's with a sample trip](docs/images/offline-map.jpg)
+
+- **Map:** the real streets of St. John's, stored in the project. Data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the Open Database License.
+- **Places and routes:** invented places. Routes are straight lines with estimated times.
+- **Assistant:** a small set of rules that recognizes simple phrases. It uses the same tools and checks as the real model. The microphone always returns the same sample sentence.
+
+Choose a start point on the map, then try:
+
+| Say                                      | What happens                                       |
+| ---------------------------------------- | -------------------------------------------------- |
+| `Get gas, then take me to the clinic`    | Asks which of two clinics                          |
+| `Coffee, then a pharmacy`                | Suggests a trip to accept or decline               |
+| `Gas, pharmacy and coffee in 10 minutes` | Shows how late you would be, and what to leave out |
+| `Is street parking free on Sunday?`      | Answers from a note and shows its source           |
+
+### Use Google Maps and OpenAI
+
+1. If there is no `.env` file yet, run `cp .env.example .env`.
+2. Set these values in `.env`. Never commit this file.
+
+   | Variable                       | Value                                                                  |
+   | ------------------------------ | ---------------------------------------------------------------------- |
+   | `MAPS_PROVIDER`                | `google`                                                               |
+   | `GOOGLE_MAPS_SERVER_KEY`       | Server key limited to Places API (New), Routes API and Geocoding API   |
+   | `VITE_GOOGLE_MAPS_BROWSER_KEY` | Browser key limited to the Maps JavaScript API and your site's address |
+   | `VITE_GOOGLE_MAP_ID`           | Map ID from the Google Cloud console                                   |
+   | `AI_PROVIDER`                  | `openai`                                                               |
+   | `OPENAI_API_KEY`               | OpenAI project key. Messages and place names are then sent to OpenAI   |
+
+3. Start again: `docker compose up --build --detach --wait web`, or restart `npm run dev`.
+
+Set all four Google values together. Google's terms do not allow its places on another map.
+
+### If something does not work
+
+| Problem                               | Fix                                                                                           |
+| ------------------------------------- | --------------------------------------------------------------------------------------------- |
+| "Cannot connect to the Docker daemon" | Start Docker Desktop and wait until it says it is running                                     |
+| "Port is already allocated"           | Another program uses port 8080 or 5432. Stop it, or change the first number in `compose.yaml` |
+| "The trip service is not responding"  | Run `docker compose logs api`. In development, check that `npm run dev` is still running      |
+| "Relation does not exist"             | Run `npm run db:migrate`                                                                      |
+| The map is still the offline one      | Check both `VITE_` values, then build again                                                   |
 
 ## Checks
 
