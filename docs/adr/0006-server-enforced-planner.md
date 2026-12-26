@@ -31,3 +31,7 @@ A language model can misread a request, invent facts or follow instructions hidd
 - Some clear requests get an extra question, for example when the user abbreviates a name.
 - A restart, or a second API instance, loses open conversations. The trip on screen is sent with every message, so only the earlier messages are lost. Hosting on several instances or serverless functions needs a shared store.
 - Place names and addresses from Google are sent to OpenAI. The Google Maps Platform terms on this use must be reviewed before public launch.
+
+## Update, 2026-12-25: three more tools
+
+`search_notes` and `answer_question` answer local questions ([ADR-0007](0007-local-notes-retrieval.md)), and `save_place` offers to keep a place such as home. The rule is unchanged: no tool writes data, and the user confirms before a place is saved.

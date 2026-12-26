@@ -39,7 +39,7 @@ The models were compared on the first 18 cases, with instructions `planner-3`:
 
 <!-- results:start -->
 
-Model `gpt-6.1-terra`, instructions `planner-7`, run on 2026-12-26.
+Model `gpt-6.1-terra`, instructions `planner-7`, run on 2026-12-25.
 
 | Metric | Result |
 | --- | --- |

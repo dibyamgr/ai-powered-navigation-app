@@ -11,7 +11,7 @@ The product has a browser client and an HTTP API that must agree on request, res
 
 - One repository using **npm workspaces**: `apps/web`, `apps/api`, `packages/contracts`.
 - **Shared contracts** are Zod schemas in `@app/contracts`, consumed as TypeScript source. Vite and Vitest compile them directly; the API production build bundles them with esbuild. Types are inferred from schemas, so runtime validation and static types cannot drift.
-- **Web:** React, Vite, TypeScript, Tailwind CSS, TanStack Query (server state), Motion, Google Maps JavaScript API, Three.js for the optional 3D route view.
+- **Web:** React, Vite, TypeScript, Tailwind CSS, TanStack Query (server state), Motion, Google Maps JavaScript API, Three.js for the optional 3D route view (not built, so not a dependency yet).
 - **API:** Node.js, Express, TypeScript strict, Drizzle ORM, PostgreSQL.
 - **Tooling:** ESLint (typescript-eslint, type-aware), Prettier, Vitest, Supertest, Playwright, GitHub Actions, Docker Compose.
 - **TypeScript is pinned to 6.0.x** because typescript-eslint 8 supports TypeScript below 6.1 only.

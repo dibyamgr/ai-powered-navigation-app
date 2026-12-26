@@ -58,7 +58,7 @@ for (const [metric, value] of summarize(results, values.model)) {
   process.stdout.write(`${metric}: ${value}\n`);
 }
 
-const date = new Date().toISOString().slice(0, 10);
+const date = new Date().toLocaleDateString('en-CA');
 const raw = resolve(ROOT, 'eval-results/raw');
 await mkdir(raw, { recursive: true });
 await writeFile(
