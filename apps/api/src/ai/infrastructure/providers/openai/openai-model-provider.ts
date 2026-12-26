@@ -2,8 +2,13 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import { z } from 'zod';
 
-import { ModelProviderError } from './model-provider';
-import type { ModelInput, ModelProvider, ModelReply, ModelRequest } from './model-provider';
+import { ModelProviderError } from '../../../ports/model-provider';
+import type {
+  ModelInput,
+  ModelProvider,
+  ModelReply,
+  ModelRequest,
+} from '../../../ports/model-provider';
 
 const RESPONSES_URL = 'https://api.openai.com/v1/responses';
 const MAX_OUTPUT_TOKENS = 800;

@@ -4,9 +4,9 @@ import { MappingProviderError } from '../modules/places/application/mapping-prov
 import type { MappingProvider } from '../modules/places/application/mapping-provider';
 import { FakeMappingProvider } from '../modules/places/infrastructure/fake-mapping-provider';
 import { SAMPLE_PLACES, sample } from '../modules/places/infrastructure/sample-places';
-import { LOCAL_NOTES } from '../ai/retrieval/local-notes';
-import type { LocalNote } from '../ai/retrieval/local-notes';
-import type { Step } from '../testing/scripted-model';
+import { LOCAL_NOTES } from '../ai/infrastructure/knowledge/local-notes';
+import type { LocalNote } from '../ai';
+import type { Step } from '../ai/testing/scripted-model';
 import {
   admits,
   answers,

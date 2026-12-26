@@ -1,17 +1,15 @@
 import { sql } from 'drizzle-orm';
 import type { Logger } from 'pino';
 
-import { ConversationStore } from './ai/orchestrator/conversation';
-import { PlannerService } from './ai/orchestrator/planner-service';
-import { FakeModelProvider } from './ai/providers/fake-model-provider';
-import { OpenAiModelProvider } from './ai/providers/openai-model-provider';
-import { OpenAiTextEmbedder } from './ai/providers/openai-text-embedder';
-import { OpenAiTranscriptionProvider } from './ai/providers/openai-transcription-provider';
-import { FakeTranscriptionProvider } from './ai/providers/transcription-provider';
-import { LocalKnowledge } from './ai/retrieval/local-knowledge';
-import { LOCAL_NOTES } from './ai/retrieval/local-notes';
-import { FakeTextEmbedder } from './ai/retrieval/text-embedder';
-import { DrizzlePlannerLog } from './ai/telemetry/planner-log';
+import { ConversationStore, LocalKnowledge, PlannerService, SpeechService } from './ai';
+import { LOCAL_NOTES } from './ai/infrastructure/knowledge/local-notes';
+import { OpenAiModelProvider } from './ai/infrastructure/providers/openai/openai-model-provider';
+import { OpenAiTextEmbedder } from './ai/infrastructure/providers/openai/openai-text-embedder';
+import { OpenAiTranscriptionProvider } from './ai/infrastructure/providers/openai/openai-transcription-provider';
+import { DrizzlePlannerLog } from './ai/infrastructure/telemetry/drizzle-planner-log';
+import { FakeModelProvider } from './ai/testing/fake-model-provider';
+import { FakeTextEmbedder } from './ai/testing/fake-text-embedder';
+import { FakeTranscriptionProvider } from './ai/testing/fake-transcription-provider';
 import { createApp } from './app';
 import { FakeMappingProvider } from './modules/places/infrastructure/fake-mapping-provider';
 import { GoogleMappingProvider } from './modules/places/infrastructure/google-mapping-provider';
@@ -61,9 +59,11 @@ export function compose(config: Config, logger: Logger) {
     maps,
     routes,
     planner,
-    speech: config.ai.openAiKey
-      ? new OpenAiTranscriptionProvider(config.ai.openAiKey)
-      : new FakeTranscriptionProvider(),
+    speech: new SpeechService(
+      config.ai.openAiKey
+        ? new OpenAiTranscriptionProvider(config.ai.openAiKey)
+        : new FakeTranscriptionProvider(),
+    ),
     trips: new TripService(new DrizzleTripRepository(db), maps.source),
     checkDatabase: () => db.execute(sql`select 1`),
     webOrigins: config.webOrigins,

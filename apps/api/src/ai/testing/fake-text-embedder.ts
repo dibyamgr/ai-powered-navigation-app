@@ -1,9 +1,4 @@
-/** Turns texts into vectors that point in similar directions when the meanings are similar. */
-export interface TextEmbedder {
-  /** Lowest similarity that counts as related. Scores of different models are not comparable. */
-  readonly minSimilarity: number;
-  embed(texts: string[], signal: AbortSignal): Promise<number[][]>;
-}
+import type { TextEmbedder } from '../ports/text-embedder';
 
 const DIMENSIONS = 1024;
 const COMMON_WORDS = new Set(

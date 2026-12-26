@@ -1,13 +1,4 @@
-export interface Recording {
-  audio: Buffer;
-  mediaType: string;
-}
-
-/** Turns recorded speech into text. */
-export interface TranscriptionProvider {
-  readonly isSimulated: boolean;
-  transcribe(recording: Recording, signal: AbortSignal): Promise<string>;
-}
+import type { TranscriptionProvider } from '../ports/transcription-provider';
 
 /** Returns fixed words, for tests and for running without a key. */
 export class FakeTranscriptionProvider implements TranscriptionProvider {

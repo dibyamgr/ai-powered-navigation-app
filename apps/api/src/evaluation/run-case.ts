@@ -2,15 +2,11 @@ import type { Logger } from 'pino';
 
 import type { PlannerReply } from '@app/contracts';
 
-import { ConversationStore } from '../ai/orchestrator/conversation';
-import { PlannerService } from '../ai/orchestrator/planner-service';
-import { LocalKnowledge } from '../ai/retrieval/local-knowledge';
-import { LOCAL_NOTES } from '../ai/retrieval/local-notes';
-import type { TextEmbedder } from '../ai/retrieval/text-embedder';
-import type { ModelProvider } from '../ai/providers/model-provider';
-import type { PlannerLogEntry } from '../ai/telemetry/planner-log';
+import { ConversationStore, LocalKnowledge, PlannerService } from '../ai';
+import type { ModelProvider, PlannerLogEntry, TextEmbedder } from '../ai';
+import { LOCAL_NOTES } from '../ai/infrastructure/knowledge/local-notes';
+import { ScriptedModel } from '../ai/testing/scripted-model';
 import { RouteService } from '../modules/routing/application/route-service';
-import { ScriptedModel } from '../testing/scripted-model';
 import { EVALUATION_TIME, evaluationPlaces } from './cases';
 import type { EvaluationCase } from './cases';
 import { describeReply } from './expectations';

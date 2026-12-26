@@ -1,6 +1,6 @@
 # ADR-0002: Modular monolith with an isolated AI layer
 
-- **Status:** Accepted
+- **Status:** Accepted; layout of `ai/` replaced by [ADR-0008](0008-ports-and-adapters-in-the-ai-layer.md)
 - **Date:** 2026-12-21
 
 ## Context

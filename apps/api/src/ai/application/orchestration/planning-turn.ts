@@ -1,23 +1,24 @@
 import type { PlannerReply, PlannerRequest, RoutePlan } from '@app/contracts';
 import { DEFAULT_VISIT_MINUTES } from '@app/contracts';
 
-import type { MappingProvider } from '../../modules/places/application/mapping-provider';
-import { MappingProviderError } from '../../modules/places/application/mapping-provider';
-import type { RouteService } from '../../modules/routing/application/route-service';
-import { AppError } from '../../platform/http/errors';
-import { CONTEXT_PREFIX, PLANNER_INSTRUCTIONS } from '../prompts/planner-prompt';
-import type { FoundNote, LocalKnowledge } from '../retrieval/local-knowledge';
-import type { ModelInput, ModelProvider, ToolCall } from '../providers/model-provider';
-import { clockTime, nextOccurrence } from '../tools/deadline-time';
-import { PLANNER_TOOLS, parseToolCall } from '../tools/planner-tools';
+import type { MappingProvider } from '../../../modules/places/application/mapping-provider';
+import { MappingProviderError } from '../../../modules/places/application/mapping-provider';
+import type { RouteService } from '../../../modules/routing/application/route-service';
+import { AppError } from '../../../platform/http/errors';
+import type { ModelInput, ModelProvider, ToolCall } from '../../ports/model-provider';
+import type { TurnMetrics } from '../../ports/planner-log';
+import { CONTEXT_PREFIX, PLANNER_INSTRUCTIONS } from '../../prompts/planner-prompt';
+import { PLANNER_TOOLS, parseToolCall } from '../../schemas/planner-tools';
 import type {
   AnswerQuestionArgs,
   ParsedCall,
   ProposeTripArgs,
   SearchPlacesArgs,
-} from '../tools/planner-tools';
+} from '../../schemas/planner-tools';
+import type { LocalKnowledge } from '../retrieval/local-knowledge';
+import { clockTime, nextOccurrence } from '../tools/deadline-time';
+import { NoteTools } from '../tools/note-tools';
 import type { Ambiguity, Conversation, KnownPlace } from './conversation';
-import { abstain, toNote, unsupportedNumber } from './note-answers';
 import { identifyPlace, matchAnswer } from './place-matching';
 import { PlannerStateMachine } from './planner-state';
 
@@ -25,19 +26,9 @@ const MAX_ROUNDS = 5;
 const MAX_SEARCHES = 6;
 const MAX_MAP_FAILURES = 2;
 const MAX_RESULTS = 5;
-const MAX_NOTE_SEARCHES = 2;
 
 type WithoutId<T> = T extends unknown ? Omit<T, 'conversationId'> : never;
 export type TurnOutcome = WithoutId<PlannerReply>;
-
-export interface TurnMetrics {
-  rounds: number;
-  toolCalls: string[];
-  rejectedCalls: number;
-  mapFailures: number;
-  inputTokens: number;
-  outputTokens: number;
-}
 
 /** The turn used up its rounds without reaching a question or a proposal. */
 export class TurnLimitError extends Error {
@@ -58,21 +49,21 @@ export class PlanningTurn {
   private readonly found = new Set<KnownPlace>();
   private origin: RoutePlan['origin'] | undefined;
   private searches = 0;
-  /** Notes found in this turn; a note's position gives its reference. */
-  private readonly foundNotes: FoundNote[] = [];
-  private noteSearches = 0;
+  private readonly notes: NoteTools;
 
   constructor(
     private readonly model: ModelProvider,
     private readonly maps: MappingProvider,
     private readonly routes: RouteService,
-    private readonly knowledge: LocalKnowledge,
+    knowledge: LocalKnowledge,
     private readonly conversation: Conversation,
     private readonly request: PlannerRequest,
     private readonly signal: AbortSignal,
     /** When the message was received; relative deadlines count from here. */
     private readonly now: Date,
-  ) {}
+  ) {
+    this.notes = new NoteTools(knowledge, request.message, now, signal);
+  }
 
   /** Places from this turn that are still useful if planning fails. */
   get foundPlaces() {
@@ -269,52 +260,15 @@ export class PlanningTurn {
   }
 
   private async searchNotes(question: string): Promise<object> {
-    if (this.noteSearches >= MAX_NOTE_SEARCHES) {
-      return this.reject('No more note searches are allowed.');
-    }
-    this.noteSearches += 1;
-    const found = await this.knowledge.search(question, this.now, this.signal);
-    if (found.length === 0) return { status: 'nothing_found' };
-    return {
-      status: 'found',
-      notes: found.map((item) => {
-        const known = this.foundNotes.findIndex(({ note }) => note.id === item.note.id);
-        const position = known >= 0 ? known + 1 : this.foundNotes.push(item);
-        const { title, text, asOf } = item.note;
-        return item.isOutdated
-          ? { noteRef: `n${position}`, title, asOf, outdated: true }
-          : { noteRef: `n${position}`, title, asOf, text };
-      }),
-    };
+    const result = await this.notes.search(question);
+    return 'error' in result ? this.reject(result.error) : result;
   }
 
-  /** The model words the answer; the server decides whether there is evidence for it. */
-  private answer({ text, noteRefs }: AnswerQuestionArgs): TurnOutcome | { error: string } {
-    if (this.noteSearches === 0) return this.reject('Call search_notes before answering.');
-    const cited: FoundNote[] = [];
-    for (const ref of new Set(noteRefs)) {
-      const found = this.foundNotes[Number(ref.slice(1)) - 1];
-      if (!found) return this.reject(`Unknown noteRef ${ref}.`);
-      cited.push(found);
-    }
-    const simulated = this.model.isSimulated;
-    if (cited.length === 0 || cited.some(({ isOutdated }) => isOutdated)) {
-      this.states.moveTo('answering');
-      return { type: 'answer', simulated, ...abstain(cited) };
-    }
-    const evidence = [this.request.message, ...cited.map(({ note }) => note.text)].join(' ');
-    const invented = unsupportedNumber(text, evidence);
-    if (invented) {
-      return this.reject(`${invented} is not in the cited notes. Use only what they say.`);
-    }
+  private answer(args: AnswerQuestionArgs): TurnOutcome | { error: string } {
+    const result = this.notes.answer(args);
+    if ('error' in result) return this.reject(result.error);
     this.states.moveTo('answering');
-    return {
-      type: 'answer',
-      status: 'answered',
-      text,
-      notes: cited.map(toNote),
-      simulated,
-    };
+    return { type: 'answer', simulated: this.model.isSimulated, ...result };
   }
 
   private ask(about: 'start' | 'place' | 'request', text: string): TurnOutcome {

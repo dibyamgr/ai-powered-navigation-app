@@ -79,6 +79,45 @@ sequenceDiagram
 
 Saved trips hold place IDs only; see [ADR-0004](adr/0004-store-place-references.md).
 
+## AI layer
+
+The AI layer follows ports and adapters. The application defines the interfaces it needs, and OpenAI, the notes and the database are plugged in from outside.
+
+```mermaid
+flowchart LR
+  subgraph ai[apps/api/src/ai]
+    index[index.ts<br/>public interface]
+    presentation[presentation<br/>HTTP routes]
+    application[application<br/>orchestration, tools,<br/>retrieval, speech]
+    rules[prompts, schemas]
+    ports[ports<br/>interfaces]
+    infrastructure[infrastructure<br/>OpenAI, notes, telemetry]
+    testing[testing<br/>fakes]
+  end
+  root[composition-root.ts]
+  app[app.ts] --> index
+  root --> index
+  root -->|chooses adapters| infrastructure
+  root -->|when no key is set| testing
+  index --> presentation --> application
+  application --> rules --> ports
+  application --> ports
+  infrastructure -->|implements| ports
+  testing -->|implements| ports
+```
+
+| Folder            | Holds                                                                                      | May depend on                                     |
+| ----------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------- |
+| `presentation/`   | Planner and speech routes                                                                  | `application/`                                    |
+| `application/`    | Planner turn, conversation, note search, speech service, checks on tool calls              | `ports/`, `prompts/`, `schemas/`, feature modules |
+| `ports/`          | `ModelProvider`, `TextEmbedder`, `TranscriptionProvider`, `PlannerLog`, `LocalNote`        | Nothing else in the API                           |
+| `prompts/`        | Versioned instructions                                                                     | `ports/`                                          |
+| `schemas/`        | Tool definitions and the validation of their arguments                                     | `ports/`                                          |
+| `infrastructure/` | `providers/openai/`, `knowledge/` and `telemetry/`                                         | `ports/`, `platform/`                             |
+| `testing/`        | Fakes and the scripted model. The fakes also run the application when no OpenAI key is set | `ports/`, `prompts/`                              |
+
+Lint rules in [eslint.config.js](../eslint.config.js) enforce these directions, and imports from outside must use `index.ts`. Only the composition root, the evaluation and the test setup may import adapters and fakes directly. The reasons are in [ADR-0008](adr/0008-ports-and-adapters-in-the-ai-layer.md).
+
 ## Planning with the assistant
 
 ```mermaid

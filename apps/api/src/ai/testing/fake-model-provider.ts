@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { StopCategory } from '@app/contracts';
 
 import { CONTEXT_PREFIX } from '../prompts/planner-prompt';
-import type { ModelProvider, ModelReply, ModelRequest } from './model-provider';
+import type { ModelProvider, ModelReply, ModelRequest } from '../ports/model-provider';
 
 const KEYWORDS: [RegExp, StopCategory, string][] = [
   [/\b(gas|fuel)\b/i, 'fuel', 'fuel'],

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
-import { ModelProviderError } from './model-provider';
-import type { Recording, TranscriptionProvider } from './transcription-provider';
+import { ModelProviderError } from '../../../ports/model-provider';
+import type { Recording, TranscriptionProvider } from '../../../ports/transcription-provider';
 
 const TRANSCRIPTIONS_URL = 'https://api.openai.com/v1/audio/transcriptions';
 const MODEL = 'gpt-transcribe';
