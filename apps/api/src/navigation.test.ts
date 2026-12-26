@@ -316,8 +316,18 @@ describe('saved places', () => {
     expect(await listPlaces()).toMatchObject([
       { label: 'home', place: { name: 'Spruce Library' } },
     ]);
-    const [row] = await db.select().from(schema.savedPlaces);
-    expect(JSON.stringify(row)).not.toMatch(/Spruce|47\.|52\./);
+    // An exact match, so that a stored name, address or position would fail.
+    expect(await db.select().from(schema.savedPlaces)).toEqual([
+      {
+        id: expect.any(String) as string,
+        userId: expect.any(String) as string,
+        label: 'home',
+        labelKey: 'home',
+        placeId: 'fake:spruce-library',
+        placeSource: 'fake',
+        createdAt: expect.any(Date) as Date,
+      },
+    ]);
   });
 
   it('rejects an unknown place and more places than allowed', async () => {
