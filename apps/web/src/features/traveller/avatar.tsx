@@ -79,14 +79,20 @@ const Portrait = ({ look }: { look: Look }) => (
     <path d="M12 64c1-12 9-17 20-17s19 5 20 17z" fill={look.shirt} />
     <path d="M27 40h10v9c-3 3-7 3-10 0z" fill={look.skin} />
     <ellipse cx="32" cy="30" rx="14" ry="15" fill={look.skin} />
-    <circle cx="26.5" cy="31" r="1.9" fill="#1c2942" />
-    <circle cx="37.5" cy="31" r="1.9" fill="#1c2942" />
+    <ellipse cx="26.2" cy="31" rx="2.5" ry="3" fill="#1c2942" />
+    <ellipse cx="37.8" cy="31" rx="2.5" ry="3" fill="#1c2942" />
+    <circle cx="27.1" cy="29.9" r="0.9" fill="#ffffff" />
+    <circle cx="38.7" cy="29.9" r="0.9" fill="#ffffff" />
+    <g fill="#ff7a6b" opacity="0.4">
+      <circle cx="22.5" cy="36" r="2.4" />
+      <circle cx="41.5" cy="36" r="2.4" />
+    </g>
     <path
-      d="M27 37q5 4.5 10 0"
-      fill="none"
+      d="M27 36.5h10c-.4 6-9.6 6-10 0z"
+      fill="#ffffff"
       stroke="#1c2942"
-      strokeWidth="1.8"
-      strokeLinecap="round"
+      strokeWidth="1.4"
+      strokeLinejoin="round"
     />
     <path d={look.front} fill={look.hair} />
   </>

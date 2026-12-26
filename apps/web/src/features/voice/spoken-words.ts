@@ -11,6 +11,8 @@ const YES = new Set([
   'sounds good',
   'use it',
   'use this trip',
+  'save it',
+  'yes save it',
   'yes use this trip',
   'yes use it',
 ]);
@@ -69,6 +71,8 @@ export function toSpeech(reply: PlannerReply): string {
       return reply.status === 'answered'
         ? 'I found an answer. You can read it on the screen, with its source.'
         : 'I have no reliable note about that.';
+    case 'savePlace':
+      return 'I found the address. Say yes to save it.';
     case 'unavailable':
       return 'I could not plan that. You can still plan the trip by hand.';
   }

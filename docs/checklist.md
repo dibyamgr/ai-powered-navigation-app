@@ -41,6 +41,8 @@ Single source of progress. A box is ticked only when the work is merged and its 
 
 - [x] Arrival deadline: typed or set by hand, checked by the server, kept while driving (FR-CON-02)
 - [x] Lateness and alternatives: leave out stops or move the deadline (FR-CON-03)
+- [x] Leave at a chosen time, latest departure for an arrival time, times that have passed (FR-CON-05..06)
+- [x] The latest time or mode applies, whether said or set by hand (FR-CON-07)
 - [ ] Other constraints: opening hours, maximum detour, accessible parking (FR-CON-01)
 - [ ] Ordering strategies and route comparison (FR-CON-04, FR-RTE-04)
 
@@ -62,6 +64,7 @@ Single source of progress. A box is ticked only when the work is merged and its 
 ## M7 Retrieval and image understanding
 
 - [x] Curated notes, retrieval by meaning, citations, abstention (FR-RAG-01..03)
+- [x] Travel notes of the user as text, Markdown or PDF (FR-RAG-04)
 - [ ] Image observations with confidence and confirmation (FR-VIS-01..02)
 
 ## M8 Visual polish
@@ -71,6 +74,7 @@ Single source of progress. A box is ticked only when the work is merged and its 
 - [x] Route preview with play, pause and seek (FR-NAV-06)
 - [x] Travel by car, on foot or by bus (FR-RTE-05); places can be tapped on the map (FR-RTE-06)
 - [x] Traveller avatars, animated guide, coloured legs, moving car, bus and walker
+- [x] Address of the current location, saved home and work, new trip from every stage (FR-PLC-05..06)
 - [ ] 3D route view with reduced-motion and 2D fallback (NFR-A11Y-02)
 
 ## M9 Deployment and documentation

@@ -26,3 +26,15 @@ it.each([
 ])('reports %s without its content', async (_case, reply, reason) => {
   await expect(setUp(reply).embed(['a'], signal)).rejects.toMatchObject({ reason });
 });
+
+it('divides many texts into several requests and keeps their order', async () => {
+  const fetchFn = vi.fn<typeof fetch>((_url, init) => {
+    const { input } = JSON.parse(init?.body as string) as { input: string[] };
+    const data = input.map((text, index) => ({ index, embedding: [Number(text)] }));
+    return Promise.resolve(Response.json({ data }));
+  });
+  const texts = Array.from({ length: 2_500 }, (_, index) => String(index));
+  const vectors = await new OpenAiTextEmbedder('secret-key', fetchFn).embed(texts, signal);
+  expect(fetchFn).toHaveBeenCalledTimes(3);
+  expect(vectors.map(([value]) => String(value))).toEqual(texts);
+});

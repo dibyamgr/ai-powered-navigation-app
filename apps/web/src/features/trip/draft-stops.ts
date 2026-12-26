@@ -54,11 +54,29 @@ export function draftStopsReducer(stops: DraftStop[], action: DraftStopsAction):
   }
 }
 
+/** When to leave or arrive. Without either, the trip starts now. */
+export type TripTiming = Pick<RouteRequest, 'departAt' | 'arriveBy'>;
+
+/** Everything about a trip that can be said to the assistant or set with the controls. */
+export interface TripSettings {
+  timing: TripTiming;
+  mode: TravelMode;
+}
+
+/** The times that were asked for. A departure that the server worked out is not one of them. */
+export const timingOf = ({ departure, departAt, deadline }: RoutePlan): TripTiming => ({
+  departAt: departure === 'chosen' ? departAt : undefined,
+  arriveBy: deadline?.at,
+});
+
+export const isSameTiming = (a: TripTiming, b: TripTiming) =>
+  a.departAt === b.departAt && a.arriveBy === b.arriveBy;
+
 export function toRouteRequest(
   start: StartPoint,
   stops: DraftStop[],
   mode: TravelMode,
-  arriveBy?: string,
+  { departAt, arriveBy }: TripTiming = {},
 ): RouteRequest {
   return {
     origin: toRouteOrigin(start),
@@ -68,6 +86,7 @@ export function toRouteRequest(
       // The journey ends on arrival, so a visit at the destination is not part of it.
       durationMinutes: index === stops.length - 1 ? 0 : durationMinutes,
     })),
+    departAt,
     arriveBy,
     mode,
   };

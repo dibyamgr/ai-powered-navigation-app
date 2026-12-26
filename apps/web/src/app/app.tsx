@@ -1,4 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
+import { RotateCcw, Undo2, X } from 'lucide-react';
 import { MotionConfig } from 'motion/react';
 import { useCallback, useMemo, useRef, useState } from 'react';
 
@@ -8,8 +9,10 @@ import { Button } from '../components/button';
 import { ErrorNotice } from '../components/error-notice';
 import { AssistantPanel } from '../features/assistant/assistant-panel';
 import { useAssistant } from '../features/assistant/use-assistant';
+import { NotesPanel } from '../features/notes/notes-panel';
 import { StartPointPanel } from '../features/location/start-point-panel';
 import { StartRow } from '../features/location/start-row';
+import { useAddress } from '../features/location/use-address';
 import { useStartPoint } from '../features/location/use-start-point';
 import { MapCard, StopCard } from '../features/map/map-card';
 import { MapSurface } from '../features/map/map-surface';
@@ -21,18 +24,21 @@ import { GoogleAttribution } from '../features/places/place-facts';
 import { PlaceSearch } from '../features/places/place-search';
 import { PreviewPanel } from '../features/preview/preview-panel';
 import { TripTour } from '../features/preview/trip-tour';
+import { SavedPlaceChips } from '../features/saved-places/saved-place-chips';
+import { SavedPlacesPanel } from '../features/saved-places/saved-places-panel';
+import { useSavedPlaces, useSavePlace } from '../features/saved-places/use-saved-places';
 import { SaveTripForm } from '../features/saved-trips/save-trip-form';
 import { SavedTripsPanel } from '../features/saved-trips/saved-trips-panel';
 import { fetchTrip } from '../features/saved-trips/use-saved-trips';
+import { YourData } from '../features/saved-trips/your-data';
 import { useSession } from '../features/session/use-session';
-import { DeadlineField } from '../features/trip/deadline-field';
 import { DeadlineOptions, DeadlineStatus } from '../features/trip/deadline-notice';
 import type { TripRevision } from '../features/trip/deadline-notice';
 import { MAX_PLACES } from '../features/trip/draft-stops';
-import { ModePicker } from '../features/trip/mode-picker';
-import { RouteSummary } from '../features/trip/route-summary';
+import type { TripSettings } from '../features/trip/draft-stops';
+import { OutdatedTimes, RouteSummary } from '../features/trip/route-summary';
 import { StopList } from '../features/trip/stop-list';
-import { TRAVEL_MODES } from '../features/trip/travel-modes';
+import { TripOptions } from '../features/trip/trip-options';
 import { useTraveller } from '../features/traveller/use-traveller';
 import { useTripPlanner } from '../features/trip/use-trip-planner';
 import { ApiRequestError } from '../lib/api-client';
@@ -64,6 +70,9 @@ export function App() {
     mapCenter.current = center;
   }, []);
   const people = useTraveller();
+  const address = useAddress(start.point?.source === 'place' ? undefined : start.point?.location);
+  const savedPlaces = useSavedPlaces(session.isSuccess).data?.places ?? [];
+  const savingHome = useSavePlace();
   const [selection, setSelection] = useState<MapSelection | { type: 'stop'; id: string }>();
   const selectStop = useCallback((id: string) => {
     setSelection({ type: 'stop', id });
@@ -100,7 +109,7 @@ export function App() {
       const { location, place } = route.origin;
       start.choose(place ? { source: 'place', location, place } : { source: 'manual', location });
       planner.dispatch({ type: 'replaced', stops: route.stops });
-      planner.setArriveBy(undefined);
+      planner.setTiming({});
       planner.setMode(route.mode);
       setView('plan');
     },
@@ -112,13 +121,21 @@ export function App() {
   const assistant = useAssistant({
     start: start.point,
     stops,
-    arriveBy: planner.arriveBy,
-    mode: planner.mode,
+    settings: { timing: planner.timing, mode: planner.mode },
     getNear,
   });
 
   // Hides the actions of the current trip while its replacement awaits a decision.
   const isReviewing = assistant.reply?.type === 'proposal';
+  const isAskingForTime = assistant.reply?.type === 'question' && assistant.reply.about === 'time';
+
+  /** The controls act on what is being discussed: a suggestion, an open question or the trip. */
+  const changeSettings = (next: TripSettings) => {
+    // An answer is kept even if planning needs more details afterwards. A suggestion may still be
+    // declined, so the trip behind it stays as it is.
+    if (!isReviewing) planner.changeSettings(next);
+    if (isReviewing || isAskingForTime) assistant.changeSettings(next);
+  };
 
   /** Uses the start of a proposal, which is the current one unless the request named a place. */
   const adoptStart = (proposed: RoutePlan) => {
@@ -163,6 +180,16 @@ export function App() {
     setView(target === 'saved' ? 'saved' : 'plan');
   };
 
+  /** Ends whatever is on screen and starts over from the same place. */
+  const newTrip = () => {
+    navigation.end();
+    planner.clear();
+    assistant.reset();
+    setSelection(undefined);
+    setTour(undefined);
+    setView('plan');
+  };
+
   /** Returns to planning with the current position and the stops that are still ahead. */
   const changeTrip = () => {
     const current = navigation.getState();
@@ -177,6 +204,8 @@ export function App() {
     }
     const ahead = current.status === 'visiting' ? current.stopIndex + 1 : current.stopIndex;
     planner.dispatch({ type: 'replaced', stops: current.route.stops.slice(ahead) });
+    // The trip has already left, so only the arrival time still matters.
+    planner.setTiming({ arriveBy: planner.timing.arriveBy });
     navigation.end();
   };
 
@@ -215,15 +244,27 @@ export function App() {
     setView('plan');
     closeCard();
   };
+  const startAtPlace = (place: Place) => {
+    start.choose({ source: 'place', location: place.location, place });
+  };
   const startAt = (point: Parameters<typeof start.choose>[0]) => {
     start.choose(point);
     setView('plan');
     closeCard();
   };
 
+  // Only an exact address may be remembered as a place.
+  const here =
+    start.point?.source === 'place'
+      ? start.point.place
+      : address?.isExact
+        ? address.place
+        : undefined;
+  const hasHome = savedPlaces.some(({ label }) => label.toLowerCase() === 'home');
+
   const sources = [
     ...stops.map((stop) => stop.place.source),
-    start.point?.source === 'place' ? start.point.place.source : undefined,
+    start.point?.source === 'place' ? start.point.place.source : address?.place.source,
   ];
 
   const sessionNotice = session.isError && (
@@ -259,7 +300,7 @@ export function App() {
             }`}
           >
             {driveRoute ? (
-              <NavigationPanel session={navigation} onChangeTrip={changeTrip} />
+              <NavigationPanel session={navigation} onChangeTrip={changeTrip} onNewTrip={newTrip} />
             ) : tour ? (
               <PreviewPanel
                 tour={tour}
@@ -269,19 +310,46 @@ export function App() {
                 onSimulate={() => {
                   drive(tour.route, true);
                 }}
+                onClose={() => {
+                  selectStage('plan');
+                }}
+                onNewTrip={newTrip}
               />
             ) : (
               <>
                 <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-5">
                   {view === 'saved' ? (
                     <>
+                      <div className="flex items-center justify-between gap-2">
+                        <h2 className="text-xl font-bold tracking-tight">Saved</h2>
+                        <Button
+                          variant="quiet"
+                          aria-label="Back to the trip"
+                          className="-my-1 -mr-2 size-11 rounded-full! px-0!"
+                          onClick={() => {
+                            selectStage('plan');
+                          }}
+                        >
+                          <X aria-hidden size={20} />
+                        </Button>
+                      </div>
                       {sessionNotice}
                       {opening.error && <ErrorNotice error={opening.error} />}
+                      <SavedPlacesPanel
+                        hasSession={session.isSuccess}
+                        getNear={getNear}
+                        here={here}
+                      />
+                      <NotesPanel hasSession={session.isSuccess} />
                       <SavedTripsPanel
                         hasSession={session.isSuccess}
                         isOpening={opening.isPending}
                         onOpen={opening.mutate}
                       />
+                      <YourData hasSession={session.isSuccess} />
+                      {savedPlaces.some(({ place }) => place?.source === 'google') && (
+                        <GoogleAttribution />
+                      )}
                     </>
                   ) : (
                     <>
@@ -294,6 +362,9 @@ export function App() {
                           route={route}
                           onAccept={acceptProposal}
                           onRevise={reviseTrip}
+                          onChooseTime={(timing) => {
+                            changeSettings({ ...assistant.settings, timing });
+                          }}
                           onAddPlace={(place) => {
                             addAndShow(place);
                           }}
@@ -306,23 +377,68 @@ export function App() {
                         </p>
                       )}
                       {!isPicking && (
-                        <ModePicker
-                          mode={planner.mode}
-                          isDisabled={planner.isPlanning}
-                          onChange={planner.changeMode}
-                        />
+                        <section aria-label="Trip options" className="space-y-3">
+                          <TripOptions
+                            settings={assistant.settings}
+                            // A reply on its way was asked for with the settings shown.
+                            isDisabled={assistant.isPending && !assistant.isChanging}
+                            onChange={changeSettings}
+                          />
+                          {isLate && !isReviewing && (
+                            <div ref={scrollIntoView}>
+                              <DeadlineOptions
+                                route={route}
+                                isDisabled={planner.isPlanning}
+                                onRevise={(revision) => {
+                                  reviseTrip(route, revision);
+                                }}
+                              />
+                            </div>
+                          )}
+                        </section>
+                      )}
+                      {planner.restore && (
+                        <p
+                          role="status"
+                          className="bg-mist flex items-center justify-between gap-2 rounded-xl py-1 pr-1 pl-3 text-sm"
+                        >
+                          Trip cleared.
+                          <Button variant="quiet" onClick={planner.restore}>
+                            <Undo2 aria-hidden size={16} />
+                            Undo
+                          </Button>
+                        </p>
                       )}
                       <section
                         aria-label="Trip timeline"
                         className={isPicking ? undefined : 'border-line border-t pt-5'}
                       >
                         {stops.length > 0 && !isPicking && (
-                          <h2 className="mb-3 text-lg font-bold tracking-tight">Trip timeline</h2>
+                          <div className="mb-3 flex items-center justify-between gap-2">
+                            <h2 className="text-lg font-bold tracking-tight">Trip timeline</h2>
+                            <Button variant="quiet" className="-my-2 -mr-3" onClick={newTrip}>
+                              <RotateCcw aria-hidden size={16} />
+                              New trip
+                            </Button>
+                          </div>
                         )}
                         <StartRow
                           avatar={people.traveller.avatar}
                           point={start.point}
+                          address={address}
                           route={route}
+                          onSaveHome={
+                            // The assistant may be offering the same thing.
+                            here &&
+                            session.isSuccess &&
+                            !hasHome &&
+                            !savingHome.isPending &&
+                            assistant.reply?.type !== 'savePlace'
+                              ? () => {
+                                  savingHome.mutate({ label: 'Home', placeId: here.placeId });
+                                }
+                              : undefined
+                          }
                           hasStops={stops.length > 0}
                           isEditing={isEditingStart || isPicking}
                           onEdit={() => {
@@ -347,19 +463,20 @@ export function App() {
                               onCancelPick={() => {
                                 setIsPicking(false);
                               }}
-                              search={
-                                <PlaceSearch
-                                  label="Or search for a start"
-                                  selectLabel="Start at"
-                                  getNear={getNear}
-                                  onSelect={(place) => {
-                                    start.choose({
-                                      source: 'place',
-                                      location: place.location,
-                                      place,
-                                    });
-                                  }}
-                                />
+                              places={
+                                <>
+                                  <SavedPlaceChips
+                                    places={savedPlaces}
+                                    action="Start at"
+                                    onSelect={startAtPlace}
+                                  />
+                                  <PlaceSearch
+                                    label="Or search for a start"
+                                    selectLabel="Start at"
+                                    getNear={getNear}
+                                    onSelect={startAtPlace}
+                                  />
+                                </>
                               }
                             />
                           }
@@ -376,38 +493,30 @@ export function App() {
                           }}
                         />
                       </section>
-                      {!isPicking && stops.length > 0 && (
-                        <section aria-label="Arrival time" className="space-y-3">
-                          <DeadlineField
-                            arriveBy={planner.arriveBy}
-                            onChange={planner.setArriveBy}
-                          />
-                          {isLate && !isReviewing && (
-                            <div ref={scrollIntoView}>
-                              <DeadlineOptions
-                                route={route}
-                                isDisabled={planner.isPlanning}
-                                onRevise={(revision) => {
-                                  reviseTrip(route, revision);
+                      {!isPicking && (
+                        <section
+                          aria-label="Add places"
+                          className="border-line space-y-3 border-t pt-5"
+                        >
+                          {stops.length < MAX_PLACES ? (
+                            <>
+                              <PlaceSearch
+                                label={
+                                  stops.length === 0 ? 'Where are you going?' : 'Add another place'
+                                }
+                                selectLabel="Add"
+                                getNear={getNear}
+                                showCategories
+                                onSelect={addAndShow}
+                              />
+                              <SavedPlaceChips
+                                places={savedPlaces}
+                                action="Go to"
+                                onSelect={(place) => {
+                                  addAndShow(place);
                                 }}
                               />
-                            </div>
-                          )}
-                        </section>
-                      )}
-
-                      {!isPicking && (
-                        <section aria-label="Add places" className="border-line border-t pt-5">
-                          {stops.length < MAX_PLACES ? (
-                            <PlaceSearch
-                              label={
-                                stops.length === 0 ? 'Where are you going?' : 'Add another place'
-                              }
-                              selectLabel="Add"
-                              getNear={getNear}
-                              showCategories
-                              onSelect={addAndShow}
-                            />
+                            </>
                           ) : (
                             <p className="text-sm">
                               This trip has the most places allowed ({MAX_PLACES}).
@@ -416,20 +525,8 @@ export function App() {
                         </section>
                       )}
                       {route && request && !isPicking && !isReviewing && (
-                        <section
-                          aria-label="Keep this trip"
-                          className="border-line space-y-4 border-t pt-5"
-                        >
+                        <section aria-label="Keep this trip" className="border-line border-t pt-5">
                           <SaveTripForm key={JSON.stringify(request)} request={request} />
-                          <Button
-                            variant="quiet"
-                            className="-ml-4"
-                            onClick={() => {
-                              drive(route, true);
-                            }}
-                          >
-                            {TRAVEL_MODES[route.mode].simulate}
-                          </Button>
                         </section>
                       )}
                       {sources.includes('google') && <GoogleAttribution />}
@@ -458,6 +555,14 @@ export function App() {
                     {route && request && (
                       <>
                         <RouteSummary route={route} />
+                        <OutdatedTimes
+                          route={route}
+                          isUpdating={planner.isPlanning}
+                          onUpdate={() => {
+                            // A failure is held by the planner and shown above.
+                            planner.planRoute(request).catch(() => undefined);
+                          }}
+                        />
                         {route.deadline && <DeadlineStatus {...route.deadline} />}
                         <div className="grid grid-cols-2 gap-2">
                           <Button

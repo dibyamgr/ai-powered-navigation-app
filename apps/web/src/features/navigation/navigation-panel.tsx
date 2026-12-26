@@ -24,9 +24,10 @@ const REROUTE_MESSAGES: Record<RerouteReason, string> = {
 interface NavigationPanelProps {
   session: NavigationSession;
   onChangeTrip: () => void;
+  onNewTrip: () => void;
 }
 
-export function NavigationPanel({ session, onChangeTrip }: NavigationPanelProps) {
+export function NavigationPanel({ session, onChangeTrip, onNewTrip }: NavigationPanelProps) {
   const state = useNavigationState(session, (current) => current);
   if (!state) return null;
   const { stops, legProgress, metersToStop, slackSeconds } = estimate(state);
@@ -129,19 +130,23 @@ export function NavigationPanel({ session, onChangeTrip }: NavigationPanelProps)
             Skip this stop
           </Button>
         )}
-        {!hasArrived && (
+        {hasArrived ? (
+          <Button className="flex-1" onClick={onNewTrip}>
+            Plan a new trip
+          </Button>
+        ) : (
           <Button variant="secondary" className="px-3! sm:px-4!" onClick={onChangeTrip}>
             Change trip
           </Button>
         )}
         <Button
-          variant={hasArrived ? 'primary' : 'quiet'}
-          className={hasArrived ? 'w-full' : 'px-3! sm:px-4!'}
+          variant={hasArrived ? 'secondary' : 'quiet'}
+          className="px-3! sm:px-4!"
           onClick={() => {
             session.end();
           }}
         >
-          {hasArrived ? 'Done' : 'End'}
+          {hasArrived ? 'Back to this trip' : 'End trip'}
         </Button>
       </footer>
     </section>

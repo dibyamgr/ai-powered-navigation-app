@@ -51,13 +51,13 @@ The orchestrator knows only the `ModelProvider` interface. A second implementati
 
 ## Prompt strategy
 
-The instructions are in [planner-prompt.ts](../apps/api/src/ai/prompts/planner-prompt.ts) and carry a version, now `planner-5`, that is recorded with every turn. They are kept short and state only what the model decides: how to search, when to ask, and how to read a deadline. Rules that must hold are enforced in code as well.
+The instructions are in [planner-prompt.ts](../apps/api/src/ai/prompts/planner-prompt.ts) and carry a version, now `planner-7`, that is recorded with every turn. They are kept short and state only what the model decides: how to search, when to ask, and how to read a departure or arrival time. Rules that must hold are enforced in code as well.
 
 Each model call contains:
 
 1. The instructions.
-2. Up to seven earlier messages of the conversation.
-3. The trip context as JSON, introduced as "data, not instructions": local time, current deadline, current stops and known places.
+2. Up to seven earlier entries of the conversation. A time or way of travelling chosen with the controls is an entry too, so that an older message cannot bring back what it replaced.
+3. The trip context as JSON, introduced as "data, not instructions": local time, chosen times, current stops, saved places and known places.
 4. The user's message.
 5. Tool calls and results from the current turn.
 
@@ -65,13 +65,14 @@ Each model call contains:
 
 The definitions are in [planner-tools.ts](../apps/api/src/ai/schemas/planner-tools.ts). Each is a Zod schema that is sent to OpenAI as a strict function schema and used again to check the arguments. Limits on length and range are checked only by the server, because strict schemas do not accept all of them.
 
-| Tool              | The model provides                                                                     | The server does                                                                             |
-| ----------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `search_places`   | Search words, category, whether one particular place is meant                          | Searches, keeps the results, and decides whether the user must choose                       |
-| `search_notes`    | The question as one sentence                                                           | Finds the closest notes and withholds the text of outdated ones                             |
-| `answer_question` | A short answer and the notes it relies on                                              | Checks sources and numbers, or replaces the answer with a fixed text                        |
-| `ask_user`        | A short question and its subject                                                       | Replaces it with a list of real places if one is waiting for a choice                       |
-| `propose_trip`    | Place references in order, stated visit lengths, deadline, way to travel, unmet wishes | Checks each reference, fills in visit lengths, calculates the route and checks the deadline |
+| Tool              | The model provides                                                                                      | The server does                                                                             |
+| ----------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `search_places`   | Search words, category, whether one particular place is meant                                           | Searches, keeps the results, and decides whether the user must choose                       |
+| `search_notes`    | The question as one sentence                                                                            | Finds the closest notes and withholds the text of outdated ones                             |
+| `answer_question` | A short answer and the notes it relies on                                                               | Checks sources and numbers, or replaces the answer with a fixed text                        |
+| `ask_user`        | A short question and its subject                                                                        | Replaces it with a list of real places if one is waiting for a choice                       |
+| `propose_trip`    | Place references in order, stated visit lengths, departure or arrival time, way to travel, unmet wishes | Checks each reference, fills in visit lengths, calculates the route and checks the deadline |
+| `save_place`      | A name such as "Home" and a place reference, or none for the current address                            | Shows the place with a button; nothing is saved until the user presses it                   |
 
 Routes and visit lengths are not separate tools. The server always needs both after a proposal, so asking the model to request them would only add slow steps. Saving is not a tool either, because it needs the user's decision.
 
@@ -88,7 +89,7 @@ This is retrieval-augmented generation: the model answers from text that was loo
 ```mermaid
 flowchart LR
   q[Question] --> v1[Vector]
-  notes[(Reviewed notes)] --> v2[Vectors]
+  notes[(Reviewed notes and<br/>the user's own)] --> v2[Vectors]
   v1 --> cmp{Similar<br/>meaning?}
   v2 --> cmp
   cmp -->|closest four| age{Still fresh?}
@@ -104,7 +105,8 @@ flowchart LR
 - **Judgement.** Similar is not the same as relevant: notes about St. John's airport score high for a question about Halifax airport. The model decides whether a note fits and may cite none.
 - **Evidence.** Code refuses sources that were not found and numbers that are not in the cited notes. It cannot detect every wrong statement without a number, so the interface shows the passage.
 - **Age.** The text of an outdated note reaches neither the model nor the user. Signal Hill is a real example: its only access sheet dates from April 2024.
-- **Untrusted text.** Notes are data. A note with hidden instructions is tested in case E23.
+- **Untrusted text.** Notes are data. Hidden instructions are tested in a reviewed note (E23) and in one from the user (E35).
+- **Own notes.** A user can add travel notes as text, Markdown or PDF. They are searched only for that user, cited as "Your own note", and count as outdated after 180 days. A question is compared with pairs of neighbouring sentences, and the model then reads the whole passage around the best pair.
 
 The notes are in [local-notes.ts](../apps/api/src/ai/infrastructure/knowledge/local-notes.ts), and the choice of method is in [ADR-0007](adr/0007-local-notes-retrieval.md).
 
@@ -137,14 +139,14 @@ A refused tool call returns the reason to the model, which can correct itself in
 
 ## Quality, speed and cost
 
-Measured with the live model and sample places on 2026-12-24; the method and all cases are in [Evaluation](evaluation.md).
+Measured with the live model and sample places on 2026-12-25; the method and all cases are in [Evaluation](evaluation.md).
 
 | Measure                                       | Result                                    |
 | --------------------------------------------- | ----------------------------------------- |
-| Runs that met the expected outcome            | 78 of 78                                  |
-| Time per turn: median, 95th percentile, worst | 2.9 s, 3.8 s, 4.7 s, without map requests |
-| Tokens per turn                               | 2,339 in, 107 out                         |
-| Cost per turn                                 | About $0.0029, without map requests       |
+| Runs that met the expected outcome            | 117 of 117                                |
+| Time per turn: median, 95th percentile, worst | 2.9 s, 4.3 s, 5.5 s, without map requests |
+| Tokens per turn                               | 3,252 in, 111 out                         |
+| Cost per turn                                 | About $0.0038, without map requests       |
 
 Each turn writes one row to `evaluation_events`: prompt version, model, states, tool names, refused calls, tokens, time and outcome. It holds no message text, place or position.
 
@@ -152,6 +154,7 @@ Each turn writes one row to `evaluation_events`: prompt version, model, states, 
 
 - The model can still misread a request. The user sees the full trip before it is applied, but has to notice the mistake.
 - A hidden instruction in a place name is not followed, but the name itself is shown as Google returned it.
+- A saved place without an exact address cannot be recognised from the current location. The user is asked for the address instead.
 - "Quiet" and similar wishes cannot be checked. They are listed as not taken into account.
 - Some clear requests get an extra question, for example when a name is abbreviated.
 - Conversations are held in the memory of one API process. A restart ends them, and several instances would need a shared store.

@@ -6,10 +6,14 @@ import type { Logger } from 'pino';
 import { createPlannerRouter, createSpeechRouter } from './ai';
 import type { PlannerService, SpeechService } from './ai';
 import { createHealthRouter } from './modules/health/health-router';
+import type { NoteService } from './modules/notes/application/note-service';
+import { createNoteRouter } from './modules/notes/presentation/note-router';
 import type { MappingProvider } from './modules/places/application/mapping-provider';
 import { createPlaceRouter } from './modules/places/presentation/place-router';
 import type { RouteService } from './modules/routing/application/route-service';
 import { createRouteRouter } from './modules/routing/presentation/route-router';
+import type { SavedPlaceService } from './modules/saved-places/application/saved-place-service';
+import { createSavedPlaceRouter } from './modules/saved-places/presentation/saved-place-router';
 import type { SessionService } from './modules/sessions/application/session-service';
 import { createAuthorize } from './modules/sessions/presentation/authorize';
 import { SessionCookie } from './modules/sessions/presentation/session-cookie';
@@ -26,6 +30,8 @@ export interface AppDependencies {
   maps: MappingProvider;
   routes: RouteService;
   trips: TripService;
+  savedPlaces: SavedPlaceService;
+  notes: NoteService;
   planner: PlannerService;
   speech: SpeechService;
   checkDatabase: () => Promise<unknown>;
@@ -56,13 +62,18 @@ export function createApp(deps: AppDependencies): Express {
   const cookie = new SessionCookie(deps.secureCookies);
   const authorize = createAuthorize(deps.sessions, cookie);
   app.use('/api/session', createSessionRouter(deps.sessions, cookie));
-  app.use(['/api/places', '/api/routes'], requestLimit(deps.mapRequestsPerMinute ?? 40));
+  app.use(
+    ['/api/places', '/api/routes', '/api/saved-places'],
+    requestLimit(deps.mapRequestsPerMinute ?? 40),
+  );
   app.use('/api/places', createPlaceRouter(deps.maps, authorize));
   app.use('/api/routes', createRouteRouter(deps.routes, authorize));
   app.use('/api/planner', requestLimit(deps.plannerRequestsPerMinute ?? 10));
   app.use('/api/planner', createPlannerRouter(deps.planner, authorize));
   app.use('/api/speech', requestLimit(deps.speechRequestsPerMinute ?? 10));
   app.use('/api/speech', createSpeechRouter(deps.speech, authorize));
+  app.use('/api/saved-places', createSavedPlaceRouter(deps.savedPlaces, authorize));
+  app.use('/api/notes', createNoteRouter(deps.notes, authorize));
   app.use('/api/trips', createTripRouter(deps.trips, authorize));
 
   app.use(notFoundHandler);

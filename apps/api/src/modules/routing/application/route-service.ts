@@ -10,7 +10,12 @@ import type {
 
 import { AppError } from '../../../platform/http/errors';
 import type { ComputedRoute, MappingProvider } from '../../places/application/mapping-provider';
-import { bestAlternatives, removalCandidates, slackSeconds } from '../domain/deadline';
+import {
+  bestAlternatives,
+  latestDeparture,
+  removalCandidates,
+  slackSeconds,
+} from '../domain/deadline';
 import { buildSchedule } from '../domain/schedule';
 
 const NO_ROUTE: Record<TravelMode, string> = {
@@ -19,7 +24,14 @@ const NO_ROUTE: Record<TravelMode, string> = {
   transit: 'No bus route connects these places right now.',
 };
 
+/** Below this, waiting to leave is not worth another route request. */
+const MIN_WAIT_MS = 5 * 60_000;
+/** Traffic and buses differ through the day, so a later departure may need a correction. */
+const MAX_DEPARTURE_ATTEMPTS = 3;
+
 type Trip = Pick<RoutePlan, 'origin' | 'stops' | 'mode'>;
+type Departure = RoutePlan['departure'];
+export type Timing = Pick<RouteRequest, 'departAt' | 'arriveBy'>;
 
 export class RouteService {
   constructor(
@@ -38,19 +50,44 @@ export class RouteService {
       return { category, durationMinutes, place };
     });
 
-    return this.planBetween({ origin, stops, mode: request.mode }, request.arriveBy);
+    return this.planBetween({ origin, stops, mode: request.mode }, request);
   }
 
   /** Plans between places already returned by the provider, without looking them up again. */
-  async planBetween(trip: Trip, arriveBy?: string): Promise<RoutePlan> {
-    const plan = await this.schedule(trip);
+  async planBetween(trip: Trip, { departAt, arriveBy }: Timing = {}): Promise<RoutePlan> {
+    const now = this.now();
+    const chosen = departAt ? new Date(departAt) : now;
+    const plan =
+      chosen > now
+        ? await this.schedule(trip, chosen, 'chosen')
+        : await this.schedule(trip, now, 'now');
     if (!arriveBy) return plan;
-    return { ...plan, deadline: await this.checkDeadline(plan, arriveBy) };
+    const later = departAt ? undefined : await this.leaveLater(plan, arriveBy);
+    return { ...plan, ...later, deadline: await this.checkDeadline(later ?? plan, arriveBy) };
+  }
+
+  /** Finds the same trip with less waiting at the destination, or nothing when it is time to go. */
+  private async leaveLater(plan: RoutePlan, arriveBy: string): Promise<RoutePlan | undefined> {
+    let candidate = plan;
+    for (let attempt = 1; attempt <= MAX_DEPARTURE_ATTEMPTS; attempt++) {
+      const departAt = latestDeparture(candidate.departAt, arrivalOf(candidate), arriveBy);
+      if (departAt.getTime() - Date.parse(plan.departAt) < MIN_WAIT_MS) return undefined;
+      try {
+        candidate = await this.schedule(plan, departAt, 'calculated');
+      } catch (error) {
+        // Leaving now still works, for example when no bus runs later.
+        if (error instanceof AppError) return undefined;
+        throw error;
+      }
+      if (slackSeconds(arrivalOf(candidate), arriveBy) >= 0) return candidate;
+    }
+    return undefined;
   }
 
   private async checkDeadline(plan: RoutePlan, at: string): Promise<DeadlineCheck> {
     const slack = slackSeconds(arrivalOf(plan), at);
     if (slack >= 0) return { at, slackSeconds: slack, alternatives: [] };
+    const earlier = latestDeparture(plan.departAt, arrivalOf(plan), at);
 
     const candidates = removalCandidates(plan.stops);
     // Each bus route takes one request per leg, so only the most promising change is calculated.
@@ -59,7 +96,9 @@ export class RouteService {
       candidates.map(async (removeStops) => {
         try {
           const stops = plan.stops.filter((_stop, index) => !removeStops.includes(index));
-          const arriveAt = arrivalOf(await this.schedule({ ...plan, stops }));
+          const arriveAt = arrivalOf(
+            await this.schedule({ ...plan, stops }, new Date(plan.departAt), plan.departure),
+          );
           return [{ removeStops, arriveAt, slackSeconds: slackSeconds(arriveAt, at) }];
         } catch (error) {
           // The trip itself is planned, so a suggestion that cannot be calculated is left out.
@@ -69,11 +108,19 @@ export class RouteService {
       }),
     );
     const sooner = options.flat().filter((option) => option.slackSeconds > slack);
-    return { at, slackSeconds: slack, alternatives: bestAlternatives(sooner) };
+    return {
+      at,
+      slackSeconds: slack,
+      ...(earlier > this.now() && { leaveBy: earlier.toISOString() }),
+      alternatives: bestAlternatives(sooner),
+    };
   }
 
-  private async schedule({ origin, stops, mode }: Trip): Promise<RoutePlan> {
-    const departAt = this.now();
+  private async schedule(
+    { origin, stops, mode }: Trip,
+    departAt: Date,
+    departure: Departure,
+  ): Promise<RoutePlan> {
     const points = [origin.location, ...stops.map((stop) => stop.place.location)];
     const route =
       mode === 'transit'
@@ -92,6 +139,7 @@ export class RouteService {
       stops,
       path: route.path,
       departAt: departAt.toISOString(),
+      departure,
       ...buildSchedule(legs, departAt),
     };
   }

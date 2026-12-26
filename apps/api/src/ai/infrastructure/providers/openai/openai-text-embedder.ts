@@ -5,6 +5,8 @@ import type { TextEmbedder } from '../../../ports/text-embedder';
 
 const EMBEDDINGS_URL = 'https://api.openai.com/v1/embeddings';
 const MODEL = 'text-embedding-3-small';
+/** The API takes up to 2,048 texts in one request. */
+const BATCH_SIZE = 1_000;
 
 const ReplySchema = z.object({
   data: z.array(z.object({ index: z.number().int(), embedding: z.array(z.number()).min(1) })),
@@ -19,6 +21,13 @@ export class OpenAiTextEmbedder implements TextEmbedder {
   ) {}
 
   async embed(texts: string[], signal: AbortSignal): Promise<number[][]> {
+    const batches = Array.from({ length: Math.ceil(texts.length / BATCH_SIZE) }, (_, index) =>
+      texts.slice(index * BATCH_SIZE, (index + 1) * BATCH_SIZE),
+    );
+    return (await Promise.all(batches.map((batch) => this.embedBatch(batch, signal)))).flat();
+  }
+
+  private async embedBatch(texts: string[], signal: AbortSignal): Promise<number[][]> {
     let reply: unknown;
     try {
       const response = await this.fetchFn(EMBEDDINGS_URL, {

@@ -14,9 +14,13 @@ import { FakeTextEmbedder } from '../ai/testing/fake-text-embedder';
 import { FakeTranscriptionProvider } from '../ai/testing/fake-transcription-provider';
 import { createApp } from '../app';
 import type { AppDependencies } from '../app';
+import { NoteService } from '../modules/notes/application/note-service';
+import { DrizzleNoteRepository } from '../modules/notes/infrastructure/drizzle-note-repository';
 import type { MappingProvider } from '../modules/places/application/mapping-provider';
 import { FakeMappingProvider } from '../modules/places/infrastructure/fake-mapping-provider';
 import { RouteService } from '../modules/routing/application/route-service';
+import { SavedPlaceService } from '../modules/saved-places/application/saved-place-service';
+import { DrizzleSavedPlaceRepository } from '../modules/saved-places/infrastructure/drizzle-saved-place-repository';
 import { SessionService } from '../modules/sessions/application/session-service';
 import { DrizzleSessionRepository } from '../modules/sessions/infrastructure/drizzle-session-repository';
 import { TripService } from '../modules/trips/application/trip-service';
@@ -50,6 +54,8 @@ export function createTestApi() {
   ) => {
     const logger = createLogger('info', { write: (line) => void logs.push(line) });
     const routes = new RouteService(maps, () => now);
+    const savedPlaces = new SavedPlaceService(new DrizzleSavedPlaceRepository(db), maps);
+    const notes = new NoteService(new DrizzleNoteRepository(db));
     return createApp({
       logger,
       sessions: new SessionService(new DrizzleSessionRepository(db), 's'.repeat(32), () => now),
@@ -60,6 +66,8 @@ export function createTestApi() {
         maps,
         routes,
         knowledge,
+        notes,
+        savedPlaces,
         conversations: new ConversationStore(() => now.getTime()),
         log: new DrizzlePlannerLog(db),
         logger,
@@ -68,6 +76,8 @@ export function createTestApi() {
       }),
       speech: new SpeechService(new FakeTranscriptionProvider()),
       trips: new TripService(new DrizzleTripRepository(db), maps.source),
+      savedPlaces,
+      notes,
       checkDatabase: () => Promise.resolve(),
       webOrigins: [WEB_ORIGIN],
       secureCookies: true,

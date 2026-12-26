@@ -19,6 +19,14 @@ export const TravelModeSchema = z.enum(['drive', 'walk', 'transit']);
 /** Reads one place again, for example after it was tapped on the map. */
 export const PlaceLookupRequestSchema = z.object({ placeId });
 
+export const AddressRequestSchema = z.object({ location: LatLngSchema });
+
+export const AddressSchema = z.object({
+  place: PlaceSchema,
+  /** False when the exact address is not known and this is only the closest place. */
+  isExact: z.boolean(),
+});
+
 /** Places are referenced by ID so that the server, not the client, supplies their coordinates. */
 export const RouteOriginSchema = z.discriminatedUnion('source', [
   z.object({ source: z.literal('device'), location: LatLngSchema }),
@@ -39,7 +47,9 @@ export const RouteRequestSchema = z.object({
     .array(RouteStopSchema)
     .min(1)
     .max(MAX_STOPS + 1),
-  /** Latest arrival at the destination. */
+  /** When to set off. A time that has passed counts as now. */
+  departAt: z.iso.datetime({ offset: true }).optional(),
+  /** Latest arrival at the destination. Without `departAt`, the server works out when to leave. */
   arriveBy: z.iso.datetime({ offset: true }).optional(),
   mode: TravelModeSchema.default('drive'),
 });
@@ -98,6 +108,8 @@ export const DeadlineCheckSchema = z.object({
   at: z.iso.datetime({ offset: true }),
   /** Time left on arrival; negative when late. */
   slackSeconds,
+  /** Set for a late trip that could still arrive on time by leaving before the chosen time. */
+  leaveBy: z.iso.datetime().optional(),
   /** Calculated routes that arrive sooner. Empty when the trip is on time. */
   alternatives: z.array(
     z.object({
@@ -118,6 +130,8 @@ export const RoutePlanSchema = z.object({
   legs: z.array(RouteLegSchema),
   path: z.array(LatLngSchema),
   departAt: z.iso.datetime(),
+  /** Whether the traveller leaves right away, chose the time, or follows the deadline. */
+  departure: z.enum(['now', 'chosen', 'calculated']),
   distanceMeters: z.number().int().nonnegative(),
   travelSeconds: z.number().int().nonnegative(),
   /** Travel plus visits, up to arrival at the destination. */
@@ -129,6 +143,8 @@ export const RoutePlanSchema = z.object({
 export type TravelMode = z.infer<typeof TravelModeSchema>;
 export type TransitSegment = z.infer<typeof TransitSegmentSchema>;
 export type PlaceLookupRequest = z.infer<typeof PlaceLookupRequestSchema>;
+export type AddressRequest = z.infer<typeof AddressRequestSchema>;
+export type Address = z.infer<typeof AddressSchema>;
 export type PlaceSearchRequest = z.infer<typeof PlaceSearchRequestSchema>;
 export type PlaceSearchResult = z.infer<typeof PlaceSearchResultSchema>;
 export type RouteOrigin = z.infer<typeof RouteOriginSchema>;

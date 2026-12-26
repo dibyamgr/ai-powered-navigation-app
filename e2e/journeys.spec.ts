@@ -1,7 +1,13 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
-import { button, chooseStartOnMap, expectAccessible, expectNoSidewaysScroll } from './helpers';
+import {
+  button,
+  chooseStartOnMap,
+  expectAccessible,
+  expectNoSidewaysScroll,
+  samplePdf,
+} from './helpers';
 
 const ST_JOHNS = { latitude: 47.5615, longitude: -52.7126 };
 
@@ -28,7 +34,7 @@ test('plans a late trip by description, fixes it, and drives it to the end', asy
   await button(page, 'Use this trip').click();
   await expect(page.getByText(/late for/)).toBeVisible();
   // Contrast cannot be measured behind controls that are scrolled out of sight.
-  await page.getByText('How are we getting there?').scrollIntoViewIfNeeded();
+  await button(page, /change the time/).scrollIntoViewIfNeeded();
   await expectAccessible(page);
   await expectNoSidewaysScroll(page);
 
@@ -47,8 +53,8 @@ test('plans a late trip by description, fixes it, and drives it to the end', asy
   await rerouted;
   await expect(page.getByText('You have arrived at')).toBeVisible({ timeout: 60_000 });
   await expectAccessible(page);
-  await button(page, 'Done').click();
-  await expect(button(page, 'Start navigation')).toBeVisible();
+  await button(page, 'Plan a new trip').click();
+  await expect(page.getByText('Trip cleared.')).toBeVisible();
 });
 
 test('plans, saves, reopens and deletes a trip without AI', async ({ page }) => {
@@ -73,17 +79,17 @@ test('plans, saves, reopens and deletes a trip without AI', async ({ page }) => 
   await expect(page.getByText(/Saved as/)).toBeVisible();
 
   await page.reload();
-  await button(page, 'Saved trips').click();
+  await button(page, 'Saved').click();
   await expectAccessible(page);
   await button(page, 'Open Library run').click();
   await expect(page.getByText(/driving/)).toBeVisible();
 
-  await button(page, 'Saved trips').click();
+  await button(page, 'Saved').click();
   await button(page, 'Delete Library run').click();
   await button(page, 'Delete this trip').click();
   await expect(page.getByText(/Trips you save appear here/)).toBeVisible();
   await page.reload();
-  await button(page, 'Saved trips').click();
+  await button(page, 'Saved').click();
   await expect(page.getByText(/Trips you save appear here/)).toBeVisible();
 });
 
@@ -101,9 +107,85 @@ test('answers a local question with its source, or declines', async ({ page }) =
   await expect(page.getByText(/I will not guess/)).toBeVisible();
 });
 
+test('works out when to leave, and asks about a time that has passed', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-25T18:43:00-03:30'));
+  await page.goto('/');
+  await chooseStartOnMap(page);
+  await button(page, 'Fuel').click();
+  await button(page, 'Add Harbour Fuel').click();
+  await button(page, /change the time/).click();
+  await page.getByText('Arrive by', { exact: true }).click();
+  await page.getByLabel('Time to arrive by').fill('18:00');
+  await expect(page.getByText(/has already passed today/)).toBeVisible();
+  await expectAccessible(page);
+  await expectNoSidewaysScroll(page);
+  await button(page, /^Tomorrow at 6:00/).click();
+  await button(page, 'Show route').click();
+  await expect(page.getByText(/^Leave at /)).toBeVisible();
+  await expect(page.getByText(/^On time for/)).toBeVisible();
+  await expectAccessible(page);
+});
+
+test('lets a chosen time answer the question about a time that has passed', async ({ page }) => {
+  await page.goto('/');
+  await chooseStartOnMap(page);
+  // The offline planner reads the clock of the server, so the time is derived from it.
+  await describeTrip(page, 'Take me to Spruce Library by 12:01 am today');
+  await expect(page.getByText(/12:01 AM has already passed today/)).toBeVisible();
+  await expect(button(page, 'Leave now').last()).toBeVisible();
+  await expectAccessible(page);
+  await expectNoSidewaysScroll(page);
+
+  await button(page, /change the time/).click();
+  await page.getByText('Leave at', { exact: true }).click();
+  await page.getByLabel('Day').selectOption('tomorrow');
+  await page.getByLabel('Time to leave').fill('22:30');
+  const suggestion = page.getByRole('group', { name: 'Suggested trip' });
+  await expect(suggestion.getByText(/^Leave at 10:30.*tomorrow/)).toBeVisible();
+  await expect(page.getByText(/has already passed today/)).toHaveCount(0);
+  await expectAccessible(page);
+  await expectNoSidewaysScroll(page);
+  await button(page, 'Use this trip').click();
+  await expect(button(page, /^Leave at 10:30.*tomorrow, change the time/)).toBeVisible();
+});
+
+test('remembers home and answers from an uploaded note', async ({ page }) => {
+  await page.goto('/');
+  await chooseStartOnMap(page);
+  await describeTrip(page, 'My current address is my home');
+  const offer = page.getByRole('group', { name: 'Place to save' });
+  await offer.getByRole('button', { name: 'Save as Home' }).click();
+  await expect(page.getByText(/just say .home/)).toBeVisible();
+  await expectAccessible(page);
+  await button(page, 'Close').click();
+  await expect(button(page, 'Go to Home')).toBeVisible();
+
+  await button(page, 'Saved').click();
+  for (const file of [
+    { name: 'hotel.pdf', mimeType: 'application/pdf', buffer: samplePdf('Gate code is 4471') },
+    {
+      name: 'ferry.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('Ferry check-in closes early.'),
+    },
+  ]) {
+    await page.getByLabel('Upload a file').setInputFiles(file);
+    await expect(page.getByText(`Added “${file.name}”`)).toBeVisible();
+  }
+  await expectAccessible(page);
+  await expectNoSidewaysScroll(page);
+  await button(page, 'Back to the trip').click();
+
+  await describeTrip(page, 'What is the gate code?');
+  const answer = page.getByRole('group', { name: 'Answer' });
+  await expect(answer.getByText('Your own note').first()).toBeVisible();
+  await expect(answer.getByText(/4471/).first()).toBeAttached();
+  await expectAccessible(page);
+});
+
 test('deletes everything about the visitor on request', async ({ page }) => {
   await page.goto('/');
-  await button(page, 'Saved trips').click();
+  await button(page, 'Saved').click();
   await expect(page.getByText(/Trips you save appear here/)).toBeVisible();
   const deleted = page.waitForResponse(
     (response) =>
@@ -130,7 +212,7 @@ test('offers other ways to start when location is refused', async ({ page }) => 
   await page.getByLabel('Or search for a start').fill('north clinic');
   await page.keyboard.press('Enter');
   await button(page, 'Start at North Clinic').click();
-  await expect(button(page, 'Change')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Change', exact: true })).toBeVisible();
 });
 
 test('follows the device position and finds a new route after a wrong turn', async ({
@@ -194,6 +276,7 @@ test('changes how to travel and shows each way on the map', async ({ page }) => 
       .getByRole('group', { name: /getting there/ })
       .getByText(mode)
       .click();
+  await button(page, /change how to travel/).click();
   await choose('Walk');
   await expect(page.getByText(/walking/).first()).toBeVisible();
   await choose('Bus');
@@ -201,7 +284,8 @@ test('changes how to travel and shows each way on the map', async ({ page }) => 
   await expectAccessible(page);
   await expectNoSidewaysScroll(page);
 
-  await button(page, 'Simulate bus trip').first().click();
+  await button(page, 'Preview trip').click();
+  await button(page, 'Simulate bus trip').click();
   await expect(page.getByText(/for bus S1/)).toBeVisible();
   await expectAccessible(page);
 });
@@ -213,6 +297,7 @@ test('starts at a tapped spot and opens a stop from its pin', async ({ page }) =
   // The panel covers the left side on a wide screen.
   await map.click({ position: { x: width - 120, y: 120 } });
   await expectAccessible(page);
+  await expect(page.getByText(/Sample Street/).first()).toBeVisible();
   await button(page, 'Start here').click();
   await expect(page.getByText('Your spot on the map')).toBeVisible();
 

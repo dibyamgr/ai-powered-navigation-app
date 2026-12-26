@@ -47,6 +47,7 @@ function planFor({ origin, stops, mode }: RouteRequest): RoutePlan {
     legs: planned.map(() => ({ distanceMeters: 2226, travelSeconds: 600, arriveAt: NOW })),
     path: [from, ...planned.map((stop) => stop.place.location)],
     departAt: NOW,
+    departure: 'now',
     distanceMeters: 2226 * planned.length,
     travelSeconds: 600 * planned.length,
     totalSeconds: 600 * planned.length,
@@ -74,6 +75,8 @@ beforeEach(async () => {
   vi.stubGlobal('fetch', (path: string, init: RequestInit) => {
     if (path === '/api/session') return Promise.resolve(Response.json({ expiresAt: NOW }));
     if (path === '/api/places/search') return Promise.resolve(Response.json({ places: PLACES }));
+    if (path === '/api/saved-places') return Promise.resolve(Response.json({ places: [] }));
+    if (path === '/api/places/address') return Promise.resolve(new Response(null, { status: 503 }));
     if (path !== '/api/routes') throw new Error(`Unexpected request ${path}`);
     if (isRouteFailing) return Promise.reject(new Error('offline'));
     const request = RouteRequestSchema.parse(JSON.parse(init.body as string));
@@ -129,9 +132,11 @@ it('shows progress to the next stop, then continues after the visit', async () =
 
   await moveTo(47.6014);
   expect(screen.getByText('You have arrived at')).toBeTruthy();
-  await press('Done');
+  await press('Plan a new trip');
   expect(clearWatch).toHaveBeenCalledWith(7);
-  expect(screen.getByRole('button', { name: 'Start navigation' })).toBeTruthy();
+  expect(screen.getByRole('list', { name: 'Stops' }).textContent).toBe('');
+  await press('Undo');
+  expect(screen.getByRole('list', { name: 'Stops' }).textContent).toContain('North Clinic');
 });
 
 it('does not redraw the map component when the position changes', async () => {
@@ -186,6 +191,7 @@ it('explains why it cannot follow the position without permission', async () => 
 
 it('labels a simulated drive and never asks for the real position', async () => {
   const watch = vi.spyOn(navigator.geolocation, 'watchPosition');
+  await press('Preview trip');
   await press('Simulate drive');
   expect(screen.getByText('Simulated trip, faster than real time')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Take a wrong turn' })).toBeTruthy();

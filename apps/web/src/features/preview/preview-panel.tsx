@@ -1,4 +1,4 @@
-import { Clock, Navigation, Pause, Play } from 'lucide-react';
+import { Clock, FlaskConical, Navigation, Pause, Play, X } from 'lucide-react';
 import { useReducedMotion } from 'motion/react';
 import { useEffect, useSyncExternalStore } from 'react';
 
@@ -6,6 +6,7 @@ import { Button } from '../../components/button';
 import { formatClock, formatDistance, formatDuration, formatTime } from '../../lib/format';
 import { GoogleAttribution } from '../places/place-facts';
 import { DeadlineStatus } from '../trip/deadline-notice';
+import { DepartureNotice } from '../trip/route-summary';
 import { StopNumber } from '../trip/stop-number';
 import { TRAVEL_MODES } from '../trip/travel-modes';
 import type { TripTour } from './trip-tour';
@@ -17,9 +18,11 @@ interface PreviewPanelProps {
   tour: TripTour;
   onStart: () => void;
   onSimulate: () => void;
+  onClose: () => void;
+  onNewTrip: () => void;
 }
 
-export function PreviewPanel({ tour, onStart, onSimulate }: PreviewPanelProps) {
+export function PreviewPanel({ tour, onStart, onSimulate, onClose, onNewTrip }: PreviewPanelProps) {
   const isMotionReduced = useReducedMotion() ?? false;
   const elapsed = useSyncExternalStore(
     tour.subscribe,
@@ -41,9 +44,19 @@ export function PreviewPanel({ tour, onStart, onSimulate }: PreviewPanelProps) {
   return (
     <section aria-label="Trip preview" className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-xl font-bold tracking-tight">Trip preview</h2>
-          <p className="flex gap-2 text-sm font-semibold tabular-nums">
+        <div>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-xl font-bold tracking-tight">Trip preview</h2>
+            <Button
+              variant="quiet"
+              aria-label="Close preview"
+              className="-my-1 -mr-2 size-11 rounded-full! px-0!"
+              onClick={onClose}
+            >
+              <X aria-hidden size={20} />
+            </Button>
+          </div>
+          <p className="mt-1 flex gap-2 text-sm font-semibold tabular-nums">
             <span className="bg-mint text-route-deep rounded-full px-3 py-1">
               {formatDuration(route.totalSeconds)}
             </span>
@@ -57,6 +70,7 @@ export function PreviewPanel({ tour, onStart, onSimulate }: PreviewPanelProps) {
         <p className="text-ink-soft text-sm">
           {length === 1 ? '1 stop' : `${length} stops`}, {formatDistance(route.distanceMeters)}
         </p>
+        <DepartureNotice route={route} />
         {route.deadline && <DeadlineStatus {...route.deadline} />}
 
         <ol aria-label="Stops" className="space-y-1">
@@ -117,7 +131,14 @@ export function PreviewPanel({ tour, onStart, onSimulate }: PreviewPanelProps) {
             <Navigation aria-hidden size={16} className="hidden sm:block" />
             Start navigation
           </Button>
-          <Button variant="secondary" onClick={onSimulate}>
+          <Button variant="secondary" onClick={onNewTrip}>
+            New trip
+          </Button>
+        </div>
+        <div className="text-ink-soft flex items-center justify-between gap-2 text-sm">
+          <p>See live navigation without moving.</p>
+          <Button variant="quiet" className="-mr-3 shrink-0 px-3!" onClick={onSimulate}>
+            <FlaskConical aria-hidden size={16} />
             {TRAVEL_MODES[route.mode].simulate}
           </Button>
         </div>

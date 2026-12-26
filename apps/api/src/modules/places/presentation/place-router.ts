@@ -1,6 +1,10 @@
 import { Router } from 'express';
 
-import { PlaceLookupRequestSchema, PlaceSearchRequestSchema } from '@app/contracts';
+import {
+  AddressRequestSchema,
+  PlaceLookupRequestSchema,
+  PlaceSearchRequestSchema,
+} from '@app/contracts';
 import type { Place, PlaceSearchResult } from '@app/contracts';
 
 import { AppError } from '../../../platform/http/errors';
@@ -22,6 +26,13 @@ export function createPlaceRouter(maps: MappingProvider, authorize: Authorize): 
     const place: Place | undefined = await maps.findPlace(placeId);
     if (!place) throw new AppError(404, 'PLACE_NOT_FOUND', 'No details were found for this place.');
     res.json(place);
+  });
+  router.post('/address', async (req, res) => {
+    await authorize(req);
+    const { location } = AddressRequestSchema.parse(req.body);
+    const address = await maps.findAddress(location);
+    if (!address) throw new AppError(404, 'PLACE_NOT_FOUND', 'No address was found here.');
+    res.json(address);
   });
   return router;
 }

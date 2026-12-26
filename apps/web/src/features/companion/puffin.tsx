@@ -1,58 +1,72 @@
 import type { Mood } from './companion-message';
 
-const INK = '#1c2942';
-const ORANGE = '#ff7a2f';
+const COAT = '#26345a';
+const COAT_LIGHT = '#3a4c7d';
+const LINE = '#1c2942';
+const ORANGE = '#ff8a3d';
 
-/** The travel companion: an Atlantic puffin in a yellow sou'wester. Decorative only. */
+/** The travel companion: a young Atlantic puffin with a backpack, ready to go. Decorative only. */
 export const Puffin = ({ mood, className }: { mood: Mood; className?: string }) => (
   <svg viewBox="0 0 120 132" aria-hidden data-mood={mood} className={`puffin ${className ?? ''}`}>
-    <ellipse cx="60" cy="127" rx="30" ry="4" fill={INK} opacity="0.18" />
+    <ellipse cx="60" cy="127" rx="30" ry="4" fill={LINE} opacity="0.18" />
     <g className="puffin-body">
       <path
-        d="M46 119h-9l5-7M74 119h9l-5-7"
+        d="M47 119h-9l5-6M73 119h9l-5-6"
         fill={ORANGE}
         stroke={ORANGE}
         strokeWidth="6"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      <ellipse cx="60" cy="84" rx="33" ry="36" fill={INK} />
-      <ellipse cx="60" cy="90" rx="23" ry="29" fill="#ffffff" />
-      <path d="M30 70c-13 9-15 25-9 35 8-3 13-12 14-24z" fill="#2b3b5c" />
-      <path className="puffin-wing" d="M90 70c13 9 15 25 9 35-8-3-13-12-14-24z" fill="#2b3b5c" />
+      {/* Backpack with a rolled blanket on top. */}
+      <rect x="20" y="70" width="80" height="38" rx="15" fill="#e4572e" />
+      <rect x="27" y="62" width="66" height="13" rx="6.5" fill="#ffc531" />
+      <ellipse cx="60" cy="90" rx="31" ry="30" fill={COAT} />
+      <ellipse cx="60" cy="95" rx="22" ry="23.5" fill="#ffffff" />
+      <path
+        d="M39 74c-3 9-4 19-2 30M81 74c3 9 4 19 2 30"
+        fill="none"
+        stroke="#e4572e"
+        strokeWidth="5.5"
+        strokeLinecap="round"
+      />
+      <path d="M31 80c-10 6-13 17-9 26 7-2 11-9 12-18z" fill={COAT_LIGHT} />
+      <path className="puffin-wing" d="M89 80c10 6 13 17 9 26-7-2-11-9-12-18z" fill={COAT_LIGHT} />
       <g className="puffin-head">
-        <circle cx="60" cy="45" r="29" fill={INK} />
+        <ellipse cx="60" cy="43" rx="35" ry="33" fill={COAT} />
+        <path d="M55 12c-2-6 1-9 5-11 0 4 2 5 6 5-1 3-3 5-6 6z" fill={COAT} />
         <path
-          d="M60 32c-7-6-24-3-25 12-1 13 10 22 25 24 15-2 26-11 25-24-1-15-18-18-25-12z"
+          d="M60 28c-9-8-29-4-29 15 0 16 13 27 29 28 16-1 29-12 29-28 0-19-20-23-29-15z"
           fill="#ffffff"
         />
-        <circle cx="42" cy="55" r="4.5" fill="#ffb199" opacity="0.8" />
-        <circle cx="78" cy="55" r="4.5" fill="#ffb199" opacity="0.8" />
-        <g className="puffin-eyes" fill={INK}>
-          <circle cx="46" cy="44" r="4.6" />
-          <circle cx="74" cy="44" r="4.6" />
-          <circle cx="47.6" cy="42.4" r="1.6" fill="#ffffff" />
-          <circle cx="75.6" cy="42.4" r="1.6" fill="#ffffff" />
+        <ellipse cx="37" cy="55" rx="5.5" ry="4" fill="#ffa7a0" opacity="0.85" />
+        <ellipse cx="83" cy="55" rx="5.5" ry="4" fill="#ffa7a0" opacity="0.85" />
+        <g className="puffin-eyes" fill={LINE}>
+          <ellipse cx="44" cy="43" rx="6.6" ry="7.6" />
+          <ellipse cx="76" cy="43" rx="6.6" ry="7.6" />
+          <g fill="#ffffff">
+            <circle cx="46.5" cy="40" r="2.7" />
+            <circle cx="78.5" cy="40" r="2.7" />
+            <circle cx="42" cy="46.5" r="1.3" />
+            <circle cx="74" cy="46.5" r="1.3" />
+          </g>
         </g>
         {mood === 'worried' && (
-          <path d="M39 36l10-3M81 36l-10-3" stroke={INK} strokeWidth="2.6" strokeLinecap="round" />
+          <path d="M37 32l10-3M83 32l-10-3" stroke={LINE} strokeWidth="2.8" strokeLinecap="round" />
         )}
+        <path d="M49 51c2-5 7-7 11-7s9 2 11 7c-1 3-22 3-22 0z" fill={ORANGE} />
+        <path d="M54.5 46c1.7-1.3 3.5-2 5.5-2s3.8.7 5.5 2z" fill="#ffd34d" />
         <path
-          d="M60 41c7 0 12 6 12 12 0 7-7 13-12 17-5-4-12-10-12-17 0-6 5-12 12-12z"
-          fill={ORANGE}
-        />
-        <path d="M60 41c4 0 7 2 9 5H51c2-3 5-5 9-5z" fill="#4a5a7a" />
-        <path d="M50 47.5h20" stroke="#ffd34d" strokeWidth="3" />
-        <path
-          d={mood === 'worried' ? 'M53 60q7-4 14 0' : 'M51 57q9 6 18 0'}
-          fill="none"
-          stroke="#b8430f"
-          strokeWidth="2.2"
+          d={mood === 'worried' ? 'M53 62q7-6 14 0' : 'M50 55c2 11 18 11 20 0-5 2-15 2-20 0z'}
+          fill={mood === 'worried' ? 'none' : '#c8413a'}
+          stroke={mood === 'worried' ? '#c8413a' : ORANGE}
+          strokeWidth="2.4"
           strokeLinecap="round"
+          strokeLinejoin="round"
         />
-        <path d="M34 28c2-17 14-23 26-23s24 6 26 23z" fill="#ffc531" />
-        <path d="M24 32c10-8 62-8 72 0 1 3-2 4-5 3-16-5-46-5-62 0-3 1-6 0-5-3z" fill="#f2ab0c" />
-        <path d="M60 6v20" stroke="#f2ab0c" strokeWidth="2" />
+        {/* Neckerchief, tied for the road. */}
+        <path d="M37 69c14 8 32 8 46 0l-3 8c-12 5-28 5-40 0z" fill="#16b88a" />
+        <path d="M55 77l5 11 6-11z" fill="#0f8f6b" />
       </g>
     </g>
   </svg>

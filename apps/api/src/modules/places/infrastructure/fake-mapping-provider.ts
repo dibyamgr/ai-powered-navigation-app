@@ -1,4 +1,4 @@
-import type { LatLng, Place, TransitSegment } from '@app/contracts';
+import type { Address, LatLng, Place, TransitSegment } from '@app/contracts';
 
 import type {
   ComputedLeg,
@@ -84,6 +84,19 @@ function busLeg(distanceMeters: number, departAt: Date): ComputedLeg {
   return { distanceMeters, travelSeconds, segments };
 }
 
+const ADDRESS_ID = /^fake:address:(-?[\d.]+),(-?[\d.]+)$/;
+
+/** An invented address whose ID holds the point, so that it can be found again. */
+const addressAt = ({ lat, lng }: LatLng): Place => ({
+  placeId: `fake:address:${lat.toFixed(5)},${lng.toFixed(5)}`,
+  name: `${(Math.round(Math.abs(lat + lng) * 10_000) % 98) + 1} Sample Street`,
+  address: 'Sample address, St. John’s',
+  location: { lat, lng },
+  openNow: 'unknown',
+  accessibleParking: 'unknown',
+  source: 'fake',
+});
+
 /** Deterministic offline provider. Routes are straight lines with estimated times. */
 export class FakeMappingProvider implements MappingProvider {
   readonly source = 'fake';
@@ -111,8 +124,14 @@ export class FakeMappingProvider implements MappingProvider {
   }
 
   findPlace(placeId: string): Promise<Place | undefined> {
+    const [, lat, lng] = ADDRESS_ID.exec(placeId) ?? [];
+    if (lat && lng) return Promise.resolve(addressAt({ lat: Number(lat), lng: Number(lng) }));
     const found = this.places.find((place) => place.placeId === placeId);
     return Promise.resolve(found && toPlace(found));
+  }
+
+  findAddress(location: LatLng): Promise<Address> {
+    return Promise.resolve({ place: addressAt(location), isExact: true });
   }
 
   computeRoute(points: LatLng[], { mode, departAt }: TravelOptions): Promise<ComputedRoute> {

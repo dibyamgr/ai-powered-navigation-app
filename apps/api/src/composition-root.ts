@@ -11,11 +11,15 @@ import { FakeModelProvider } from './ai/testing/fake-model-provider';
 import { FakeTextEmbedder } from './ai/testing/fake-text-embedder';
 import { FakeTranscriptionProvider } from './ai/testing/fake-transcription-provider';
 import { createApp } from './app';
+import { NoteService } from './modules/notes/application/note-service';
+import { DrizzleNoteRepository } from './modules/notes/infrastructure/drizzle-note-repository';
 import { FakeMappingProvider } from './modules/places/infrastructure/fake-mapping-provider';
 import { GoogleMappingProvider } from './modules/places/infrastructure/google-mapping-provider';
 import { RouteService } from './modules/routing/application/route-service';
 import { RetentionService } from './modules/retention/application/retention-service';
 import { DrizzleRetentionRepository } from './modules/retention/infrastructure/drizzle-retention-repository';
+import { SavedPlaceService } from './modules/saved-places/application/saved-place-service';
+import { DrizzleSavedPlaceRepository } from './modules/saved-places/infrastructure/drizzle-saved-place-repository';
 import { SessionService } from './modules/sessions/application/session-service';
 import { DrizzleSessionRepository } from './modules/sessions/infrastructure/drizzle-session-repository';
 import { TripService } from './modules/trips/application/trip-service';
@@ -40,6 +44,8 @@ export function compose(config: Config, logger: Logger) {
   knowledge.prepare().catch((error: unknown) => {
     logger.warn({ err: error }, 'local notes not prepared');
   });
+  const savedPlaces = new SavedPlaceService(new DrizzleSavedPlaceRepository(db), maps);
+  const notes = new NoteService(new DrizzleNoteRepository(db));
   const planner = new PlannerService({
     model: config.ai.openAiKey
       ? new OpenAiModelProvider(config.ai.openAiKey, config.ai.model)
@@ -47,6 +53,8 @@ export function compose(config: Config, logger: Logger) {
     maps,
     routes,
     knowledge,
+    notes,
+    savedPlaces,
     conversations: new ConversationStore(),
     log: new DrizzlePlannerLog(db),
     logger,
@@ -65,6 +73,8 @@ export function compose(config: Config, logger: Logger) {
         : new FakeTranscriptionProvider(),
     ),
     trips: new TripService(new DrizzleTripRepository(db), maps.source),
+    savedPlaces,
+    notes,
     checkDatabase: () => db.execute(sql`select 1`),
     webOrigins: config.webOrigins,
     secureCookies: config.isProduction,

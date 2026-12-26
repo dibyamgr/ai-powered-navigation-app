@@ -68,17 +68,20 @@ sequenceDiagram
   A-->>W: Trip summary
 ```
 
-| Endpoint                           | Purpose                                            |
-| ---------------------------------- | -------------------------------------------------- |
-| `POST`, `DELETE /api/session`      | Start or resume a session; delete all data         |
-| `POST /api/places/search`          | Search by name, address or category                |
-| `POST /api/places/lookup`          | Details of a place tapped on the map               |
-| `POST /api/planner`                | Turn a message into a question or a suggested trip |
-| `POST /api/routes`                 | Route and arrival times for ordered stops          |
-| `GET`, `POST`, `DELETE /api/trips` | List, save or delete all trips                     |
-| `GET`, `DELETE /api/trips/:tripId` | Read or delete one trip                            |
+| Endpoint                                  | Purpose                                            |
+| ----------------------------------------- | -------------------------------------------------- |
+| `POST`, `DELETE /api/session`             | Start or resume a session; delete all data         |
+| `POST /api/places/search`                 | Search by name, address or category                |
+| `POST /api/places/lookup`                 | Details of a place tapped on the map               |
+| `POST /api/places/address`                | Address of the current location or a tapped point  |
+| `POST /api/planner`                       | Turn a message into a question or a suggested trip |
+| `POST /api/routes`                        | Route and arrival times for ordered stops          |
+| `GET`, `POST`, `DELETE /api/trips`        | List, save or delete all trips                     |
+| `GET`, `DELETE /api/trips/:tripId`        | Read or delete one trip                            |
+| `GET`, `POST`, `DELETE /api/saved-places` | List, save or delete home, work and other places   |
+| `GET`, `POST`, `DELETE /api/notes`        | List, add or delete the user's travel notes        |
 
-Saved trips hold place IDs only; see [ADR-0004](adr/0004-store-place-references.md).
+Saved trips and saved places hold place IDs only; see [ADR-0004](adr/0004-store-place-references.md).
 
 A trip is made by car, on foot or by bus. The mapping provider receives all stops of a drive or walk in one request. A bus trip is planned leg by leg, each starting when the visit before it ends; see [ADR-0009](adr/0009-travel-modes.md).
 
@@ -172,9 +175,18 @@ stateDiagram-v2
 
 Every state before `clarifying` and `confirming` can also move to `failed`. Each turn records its states, tool names, tokens, model and latency in `evaluation_events`, without messages or places. The reasons for this design are in [ADR-0006](adr/0006-server-enforced-planner.md).
 
-## Arrival deadlines
+## Departure and arrival times
 
-The planner model only reads a deadline out of the message, as a clock time or a number of minutes. The server turns it into a moment in the user's time zone, compares it with the calculated arrival and reports the time left.
+The planner model only reads times out of the message, as a clock time or a number of minutes, with the day. The server turns them into moments in the user's time zone. A time that has already passed today leads to a question, not to a trip tomorrow.
+
+| The user gives   | The server does                                                                                                                               |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Nothing          | Plans to leave now                                                                                                                            |
+| A departure time | Plans to leave then                                                                                                                           |
+| An arrival time  | Calculates the latest departure that arrives five minutes early. Traffic differs by hour, so it asks for the route again, at most three times |
+| Both             | Keeps the departure. If the trip is late, it also reports when to leave instead                                                               |
+
+`departure` in the reply says which one applies: `now`, `chosen` or `calculated`. Times and the way of travelling can be said or set with the controls, and the latest choice applies. A choice made while the planner waits for a time or shows a suggestion plans that trip again on the server, without the model. The server compares the calculated arrival with the deadline and reports the time left.
 
 ```mermaid
 flowchart LR
@@ -188,7 +200,8 @@ flowchart LR
 - Alternatives leave out each of the three longest visits in turn, then every stop before the destination. This adds at most four route requests, and only for a late trip.
 - An alternative that is on time ranks first, then the one that keeps more stops. Nothing changes until the user chooses.
 - While driving, the browser compares the estimated arrival with the deadline, so route refreshes stay at one request.
-- Deadlines are not stored with saved trips, because they belong to one journey.
+- Times are not stored with saved trips, because they belong to one journey.
+- When the departure passes while the trip is still on screen, the web app says so and offers new times. It does not request them by itself.
 
 ## Live navigation
 
@@ -236,6 +249,8 @@ erDiagram
   users ||--o{ sessions : has
   users ||--o{ trips : owns
   users ||--o{ preferences : sets
+  users ||--o{ saved_places : names
+  users ||--o{ user_notes : writes
   users ||--o{ idempotency_keys : uses
   users |o--o{ evaluation_events : generates
   trips ||--|{ stops : contains
@@ -262,6 +277,16 @@ erDiagram
     text place_id
     text category
     int duration_minutes }
+  saved_places { uuid id PK
+    uuid user_id FK
+    text label
+    text label_key UK "unique per user"
+    text place_id
+    place_source place_source }
+  user_notes { uuid id PK
+    uuid user_id FK
+    text title
+    text text }
   preferences { uuid user_id PK
     text key PK
     jsonb value }

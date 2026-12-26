@@ -57,3 +57,19 @@ it('calculates the notes once, and again only after a failure', async () => {
 it('treats an empty vector as unrelated', () => {
   expect(similarity([0, 0], [1, 0])).toBe(0);
 });
+
+it('finds a passage by its closest part, and calculates the parts once', async () => {
+  const embedder = byAngle({ question: 0, meals: 85, allergy: 20, city: 30 });
+  const embed = vi.spyOn(embedder, 'embed');
+  const knowledge = new LocalKnowledge([note('city')], embedder);
+  const own = [{ ...note('own'), excerpts: ['meals', 'allergy'], isOwn: true }];
+  const search = async () =>
+    (await knowledge.search('question', NOW, signal, own)).map((item) => item.note.id);
+  expect(await search()).toEqual(['own', 'city']);
+  expect(await search()).toEqual(['own', 'city']);
+  expect(embed.mock.calls.map(([texts]) => texts)).toEqual([
+    ['city\n'],
+    ['question', 'meals', 'allergy'],
+    ['question'],
+  ]);
+});

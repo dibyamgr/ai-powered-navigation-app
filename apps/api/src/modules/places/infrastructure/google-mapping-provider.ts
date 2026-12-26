@@ -2,8 +2,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import { z } from 'zod';
 
-import { PlaceSchema } from '@app/contracts';
-import type { Availability, LatLng, Maneuver, Place, TravelMode } from '@app/contracts';
+import { LatLngSchema, PlaceSchema } from '@app/contracts';
+import type { Address, Availability, LatLng, Maneuver, Place, TravelMode } from '@app/contracts';
 
 import { MappingProviderError } from '../application/mapping-provider';
 import type {
@@ -15,6 +15,7 @@ import { GoogleTransitStepSchema, toSegments } from './google-transit';
 import { decodePolyline } from './polyline';
 
 const PLACES_URL = 'https://places.googleapis.com/v1/places';
+const GEOCODE_URL = 'https://maps.googleapis.com/maps/api/geocode/json';
 const ROUTES_URL = 'https://routes.googleapis.com/directions/v2:computeRoutes';
 const PLACE_FIELDS = [
   'id',
@@ -39,11 +40,13 @@ const TRAVEL_MODES: Record<TravelMode, string> = {
   transit: 'TRANSIT',
 };
 const MAX_RESULTS = 8;
+const NEARBY_RADIUS_METERS = 250;
 const BIAS_RADIUS_METERS = 20_000;
 /** Two attempts at place lookup and routing must fit within the client's 12 s limit. */
 const ATTEMPT_TIMEOUT_MS = 2_500;
 const MAX_ATTEMPTS = 2;
 const RETRY_DELAY_MS = 200;
+const LEAVING_NOW_MS = 60_000;
 
 const GooglePlaceSchema = z.object({
   id: z.string(),
@@ -56,6 +59,8 @@ const GooglePlaceSchema = z.object({
     .object({ wheelchairAccessibleParking: z.boolean().optional() })
     .optional(),
 });
+
+const PlacesReplySchema = z.object({ places: z.array(GooglePlaceSchema).default([]) });
 
 const GoogleStepsSchema = z
   .array(
@@ -88,8 +93,21 @@ const GoogleRoutesSchema = z.object({
     .default([]),
 });
 
+const GeocodeSchema = z.object({
+  status: z.string(),
+  results: z
+    .array(
+      z.object({
+        place_id: z.string(),
+        formatted_address: z.string(),
+        geometry: z.object({ location: LatLngSchema }),
+      }),
+    )
+    .default([]),
+});
+
 interface GoogleRequest {
-  fields: string[];
+  fields?: string[];
   body?: object;
 }
 
@@ -112,7 +130,7 @@ export class GoogleMappingProvider implements MappingProvider {
         }),
       },
     });
-    const { places } = parse(z.object({ places: z.array(GooglePlaceSchema).default([]) }), reply);
+    const { places } = parse(PlacesReplySchema, reply);
     return places.filter((place) => place.businessStatus !== 'CLOSED_PERMANENTLY').map(toPlace);
   }
 
@@ -121,6 +139,47 @@ export class GoogleMappingProvider implements MappingProvider {
       fields: PLACE_FIELDS,
     });
     return reply === undefined ? undefined : toPlace(parse(GooglePlaceSchema, reply));
+  }
+
+  async findAddress(location: LatLng): Promise<Address | undefined> {
+    const exact = await this.geocode(location);
+    if (exact) return { place: exact, isExact: true };
+    const reply = await this.request(`${PLACES_URL}:searchNearby`, {
+      fields: PLACE_FIELDS.map((field) => `places.${field}`),
+      body: {
+        maxResultCount: 1,
+        rankPreference: 'DISTANCE',
+        locationRestriction: {
+          circle: { center: toGoogle(location), radius: NEARBY_RADIUS_METERS },
+        },
+      },
+    });
+    const [closest] = parse(PlacesReplySchema, reply).places;
+    return closest && { place: toPlace(closest), isExact: false };
+  }
+
+  /**
+   * Resolves to undefined for a point without a street address, and also while the Geocoding API
+   * is not enabled for the key, which Google reports in the body of a successful reply.
+   */
+  private async geocode({ lat, lng }: LatLng): Promise<Place | undefined> {
+    const query = new URLSearchParams({
+      latlng: `${lat},${lng}`,
+      result_type: 'street_address|premise|subpremise',
+      key: this.apiKey,
+    });
+    const reply = await this.request(`${GEOCODE_URL}?${query.toString()}`, {});
+    if (reply === undefined) return undefined;
+    const [found] = parse(GeocodeSchema, reply).results;
+    if (!found) return undefined;
+    const address = found.formatted_address;
+    return parse(PlaceSchema, {
+      placeId: found.place_id,
+      name: address.split(',')[0],
+      address,
+      location: found.geometry.location,
+      source: 'google',
+    });
   }
 
   async computeRoute(
@@ -137,7 +196,11 @@ export class GoogleMappingProvider implements MappingProvider {
         travelMode: TRAVEL_MODES[mode],
         // Google rejects a traffic preference for the other modes.
         ...(mode === 'drive' && { routingPreference: 'TRAFFIC_AWARE' }),
-        ...(mode === 'transit' && { departureTime: departAt.toISOString() }),
+        // Google rejects a departure by car that is not in the future.
+        ...((mode === 'transit' ||
+          (mode === 'drive' && departAt.getTime() > Date.now() + LEAVING_NOW_MS)) && {
+          departureTime: departAt.toISOString(),
+        }),
         // The default outline cuts corners, which would look like leaving the route.
         polylineQuality: 'HIGH_QUALITY',
       },
@@ -174,7 +237,7 @@ export class GoogleMappingProvider implements MappingProvider {
           headers: {
             'Content-Type': 'application/json',
             'X-Goog-Api-Key': this.apiKey,
-            'X-Goog-FieldMask': fields.join(','),
+            ...(fields && { 'X-Goog-FieldMask': fields.join(',') }),
           },
           signal: AbortSignal.timeout(ATTEMPT_TIMEOUT_MS),
           ...(body && { body: JSON.stringify(body) }),

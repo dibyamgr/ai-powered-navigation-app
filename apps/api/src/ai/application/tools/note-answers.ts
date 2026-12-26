@@ -11,6 +11,7 @@ export function unsupportedNumber(text: string, evidence: string): string | unde
 }
 
 export const toNote = ({ note, isOutdated }: FoundNote): Note => ({
+  source: note.isOwn ? 'own' : 'reviewed',
   title: note.title,
   passage: isOutdated ? undefined : note.text,
   publisher: note.publisher,
@@ -25,12 +26,14 @@ export function abstain(cited: FoundNote[]) {
   return first
     ? {
         status: 'outdated' as const,
-        text: `My note about this may be out of date, so I will not rely on it. Please check with ${first.note.publisher}.`,
+        text: first.note.isOwn
+          ? 'Your note about this is more than six months old, so I will not rely on it. Add it again if it is still right.'
+          : `My note about this may be out of date, so I will not rely on it. Please check with ${first.note.publisher}.`,
         notes: outdated.map(toNote),
       }
     : {
         status: 'noEvidence' as const,
-        text: 'I have no reviewed note that answers this, so I will not guess.',
+        text: 'I have no note that answers this, so I will not guess.',
         notes: [],
       };
 }

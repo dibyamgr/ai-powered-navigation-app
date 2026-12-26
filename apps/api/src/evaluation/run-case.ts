@@ -39,6 +39,8 @@ export async function runCase(
     maps,
     routes: new RouteService(maps, now),
     knowledge: new LocalKnowledge(item.notes ?? LOCAL_NOTES, embedder),
+    notes: { read: () => Promise.resolve(item.ownNotes ?? []) },
+    savedPlaces: { references: () => Promise.resolve(item.savedPlaces ?? []) },
     conversations: new ConversationStore(),
     log: {
       record: (entry) => {

@@ -41,6 +41,8 @@ it('asks for what is missing, then sums up the calculated route', () => {
   expect(say({ stopCount: 1 }).text).toMatch(/starting from/);
   expect(say({ hasStart: true, stopCount: 1 }).text).toMatch(/see the route/);
   expect(say({ hasStart: true, stopCount: 1, route }).text).toMatch(/North Clinic by 1:22/);
+  const relaxed = { ...route, departure: 'calculated' as const, departAt: at(13).toISOString() };
+  expect(say({ hasStart: true, stopCount: 1, route: relaxed }).text).toMatch(/Leave at 1:00/);
   expect(say({ hasStart: true, stopCount: 1, route: late })).toEqual({
     text: 'We’d be 12 min late. Let’s fix that!',
     mood: 'worried',

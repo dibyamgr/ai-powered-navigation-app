@@ -3,8 +3,20 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { PlannerRequestSchema, RouteRequestSchema } from '@app/contracts';
-import type { Place, PlannerReply, RoutePlan, RouteRequest } from '@app/contracts';
+import {
+  AddNoteRequestSchema,
+  PlannerRequestSchema,
+  RouteRequestSchema,
+  SavePlaceRequestSchema,
+} from '@app/contracts';
+import type {
+  Place,
+  PlannerReply,
+  RoutePlan,
+  RouteRequest,
+  SavedPlace,
+  UserNote,
+} from '@app/contracts';
 
 import { App } from './app';
 
@@ -20,16 +32,17 @@ const place = (id: string, name: string, lng: number): Place => ({
 const FUEL = place('fuel', 'Harbour Fuel', -52.72);
 const CLINIC = place('clinic', 'North Clinic', -52.73);
 const PLACES = [FUEL, CLINIC];
+const ADDRESS = place('address', '12 Sample Street', -52.71);
 const TRIP_ID = '3f1c2f0e-6f0b-4c53-9a55-0d6f3b0c1a01';
 const NOW = '2026-12-22T12:00:00.000Z';
 const summary = { id: TRIP_ID, title: 'Clinic visit', stopCount: 2, createdAt: NOW };
 
 const find = (id: string) => {
-  const found = PLACES.find((item) => item.placeId === id);
+  const found = [...PLACES, ADDRESS].find((item) => item.placeId === id);
   if (!found) throw new Error(`Unknown place ${id}`);
   return found;
 };
-const planFor = ({ origin, stops, arriveBy, mode }: RouteRequest): RoutePlan => ({
+const planFor = ({ origin, stops, departAt, arriveBy, mode }: RouteRequest): RoutePlan => ({
   source: 'fake',
   mode,
   origin:
@@ -39,7 +52,8 @@ const planFor = ({ origin, stops, arriveBy, mode }: RouteRequest): RoutePlan => 
   stops: stops.map(({ placeId, ...stop }) => ({ ...stop, place: find(placeId) })),
   legs: stops.map(() => ({ distanceMeters: 2500, travelSeconds: 300, arriveAt: NOW })),
   path: stops.map(({ placeId }) => find(placeId).location),
-  departAt: NOW,
+  departAt: departAt ?? NOW,
+  departure: departAt ? 'chosen' : 'now',
   distanceMeters: 2500 * stops.length,
   travelSeconds: 300 * stops.length,
   totalSeconds: 300 * stops.length,
@@ -67,6 +81,8 @@ let failures: Record<string, number>;
 let failureCode: string;
 let savedOrigin: RouteRequest['origin'];
 let hasSavedTrip: boolean;
+let savedPlaces: SavedPlace[];
+let notes: UserNote[];
 let plannerReplies: ((request: RouteRequest) => PlannerReply)[];
 
 function respond({ method, path, body }: Call): Response {
@@ -83,18 +99,37 @@ function respond({ method, path, body }: Call): Response {
       return Response.json({ expiresAt: NOW });
     case 'POST /api/places/search':
       return Response.json({ places: PLACES });
+    case 'POST /api/places/address':
+      return Response.json({ place: ADDRESS, isExact: true });
+    case 'GET /api/saved-places':
+      return Response.json({ places: savedPlaces });
+    case 'POST /api/saved-places': {
+      const { label, placeId } = SavePlaceRequestSchema.parse(body);
+      const saved = { id: TRIP_ID, label, place: find(placeId) };
+      savedPlaces = [saved];
+      return Response.json(saved, { status: 201 });
+    }
+    case 'GET /api/notes':
+      return Response.json({ notes });
+    case 'POST /api/notes': {
+      const { title, text } = AddNoteRequestSchema.parse(body);
+      const note = { id: TRIP_ID, title, characters: text.length, createdAt: NOW };
+      notes = [note];
+      return Response.json(note, { status: 201 });
+    }
     case 'POST /api/routes':
       return Response.json(planFor(RouteRequestSchema.parse(body)));
     case 'POST /api/planner': {
-      const { origin, arriveBy } = PlannerRequestSchema.parse(body);
+      const { origin, departAt, arriveBy, mode } = PlannerRequestSchema.parse(body);
       const reply = plannerReplies.shift();
       if (!reply) throw new Error('No planner reply left');
       return Response.json(
         reply({
           origin: origin ?? { source: 'place', placeId: CLINIC.placeId },
           stops: [{ placeId: FUEL.placeId, category: 'fuel', durationMinutes: 0 }],
+          departAt,
           arriveBy,
-          mode: 'drive',
+          mode,
         }),
       );
     }
@@ -144,6 +179,8 @@ beforeEach(() => {
   failureCode = 'PROVIDER_UNAVAILABLE';
   plannerReplies = [];
   hasSavedTrip = false;
+  savedPlaces = [];
+  notes = [];
   Element.prototype.scrollIntoView = vi.fn();
   savedOrigin = { source: 'device', location: { lat: 47.5, lng: -52.7 } };
   vi.stubGlobal('fetch', (path: string, init: RequestInit) => {
@@ -190,6 +227,7 @@ describe('planning a trip', () => {
 
   it('plans again at once when the way to travel changes', async () => {
     await planTrip();
+    await press(/change how to travel/);
     await userEvent.click(screen.getByRole('radio', { name: 'Walk' }));
     expect(await screen.findByText(/walking/)).toBeTruthy();
     const modes = callsTo('POST', '/api/routes').map(
@@ -215,6 +253,7 @@ describe('planning a trip', () => {
     if (!map) throw new Error('Missing map');
     await userEvent.click(map);
     await press('Start here');
+    expect(await screen.findByText('12 Sample Street')).toBeTruthy();
     expect(screen.getByText('Your spot on the map')).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Spot on the map' })).toBeNull();
   });
@@ -257,9 +296,12 @@ describe('planning a trip', () => {
 
 describe('an arrival deadline', () => {
   const setDeadline = async () => {
-    await userEvent.type(screen.getByLabelText('Arrive by'), '16:30');
-    await press('Show route');
-    await screen.findByText(/12 min late for/);
+    await press(/change the time/);
+    await userEvent.click(screen.getByRole('radio', { name: 'Arrive by' }));
+    await userEvent.selectOptions(screen.getByLabelText('Day'), 'tomorrow');
+    await userEvent.type(screen.getByLabelText('Time to arrive by'), '16:30');
+    // The trip on screen is planned again by itself.
+    await screen.findByText(/12 min late for/, {}, { timeout: 3000 });
   };
   const lastRequest = () => RouteRequestSchema.parse(callsTo('POST', '/api/routes').at(-1)?.body);
 
@@ -299,8 +341,105 @@ describe('an arrival deadline', () => {
     ];
     await userEvent.type(screen.getByLabelText('What should change?'), 'skip the clinic{Enter}');
     await press('Use this trip');
-    expect(screen.getByLabelText<HTMLInputElement>('Arrive by').value).toBe('16:30');
+    expect(screen.getByLabelText<HTMLInputElement>('Time to arrive by').value).toBe('16:30');
     expect(screen.getByText(/^On time for/)).toBeTruthy();
+  });
+});
+
+describe('the time to leave', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('is sent with the trip and shown on it', async () => {
+    await planTrip();
+    await press(/change the time/);
+    await userEvent.click(screen.getByRole('radio', { name: 'Leave at' }));
+    await userEvent.selectOptions(screen.getByLabelText('Day'), 'tomorrow');
+    await userEvent.type(screen.getByLabelText('Time to leave'), '20:00');
+    expect(
+      await screen.findByText(/^Leave at .*8:00/, { selector: 'p' }, { timeout: 3000 }),
+    ).toBeTruthy();
+    const { departAt } = RouteRequestSchema.parse(callsTo('POST', '/api/routes').at(-1)?.body);
+    expect(new Date(departAt ?? '').getHours()).toBe(20);
+  });
+
+  it('is never moved to tomorrow without asking', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 22, 18, 43) });
+    await addPlace(FUEL.name);
+    await press(/change the time/);
+    await userEvent.click(screen.getByRole('radio', { name: 'Arrive by' }));
+    await userEvent.type(screen.getByLabelText('Time to arrive by'), '18:00');
+    expect(screen.getByText(/6:00.* has already passed today/)).toBeTruthy();
+    await press(/^Tomorrow at 6:00/);
+    expect(screen.queryByText(/has already passed/)).toBeNull();
+    expect(screen.getByLabelText<HTMLSelectElement>('Day').value).toBe('tomorrow');
+  });
+});
+
+describe('starting over', () => {
+  it('clears the trip but keeps the start, and can be undone', async () => {
+    await planTrip();
+    await press('New trip');
+    expect(screen.getByRole('list', { name: 'Stops' }).textContent).toBe('');
+    expect(screen.getByText('Your spot on the map')).toBeTruthy();
+    await press('Undo');
+    expect(screen.getByRole('list', { name: 'Stops' }).textContent).toContain('Harbour Fuel');
+  });
+
+  it('is possible from the preview, which can also be closed', async () => {
+    await planTrip();
+    await press('Preview trip');
+    await press('Close preview');
+    expect(screen.getByRole('list', { name: 'Stops' }).textContent).toContain('Harbour Fuel');
+    await press('Preview trip');
+    await press('New trip');
+    expect(screen.getByRole('list', { name: 'Stops' }).textContent).toBe('');
+  });
+});
+
+describe('saved places', () => {
+  it('keeps the current address as home, then offers it as a destination', async () => {
+    await press('Choose on map');
+    await press('Set start here');
+    await userEvent.click(await screen.findByRole('button', { name: 'Save as home' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Go to Home' }));
+    expect(screen.getByRole('list', { name: 'Stops' }).textContent).toContain('12 Sample Street');
+    expect(screen.queryByRole('button', { name: 'Save as home' })).toBeNull();
+    expect(callsTo('POST', '/api/saved-places')[0]?.body).toEqual({
+      label: 'Home',
+      placeId: ADDRESS.placeId,
+    });
+  });
+
+  it('saves a place the assistant suggests only when it is confirmed', async () => {
+    plannerReplies = [
+      () => ({
+        type: 'savePlace',
+        conversationId: TRIP_ID,
+        suggestion: { label: 'Home', place: ADDRESS },
+      }),
+    ];
+    await userEvent.type(screen.getByLabelText('Describe your trip'), 'this is home{Enter}');
+    const save = await screen.findByRole('button', { name: 'Save as Home' });
+    expect(callsTo('POST', '/api/saved-places')).toHaveLength(0);
+    await userEvent.click(save);
+    expect(await screen.findByText(/just say “home”/)).toBeTruthy();
+  });
+});
+
+describe('travel notes', () => {
+  it('uploads the text of a file and lists it', async () => {
+    await press('Saved');
+    const input = await screen.findByLabelText('Upload a file');
+    await userEvent.upload(input, new File(['Check in after 3 pm.'], 'hotel.txt'));
+    expect(await screen.findByText(/^Added “hotel.txt”/)).toBeTruthy();
+    expect(callsTo('POST', '/api/notes')[0]?.body).toEqual({
+      title: 'hotel.txt',
+      text: 'Check in after 3 pm.',
+    });
+    await press('Back to the trip');
+    expect(screen.getByLabelText('Describe your trip')).toBeTruthy();
   });
 });
 
@@ -346,6 +485,30 @@ describe('the assistant', () => {
     expect(callsTo('POST', '/api/trips')).toHaveLength(0);
   });
 
+  it('holds a message until the session is ready', async () => {
+    cleanup();
+    calls = [];
+    const answer = globalThis.fetch.bind(globalThis);
+    let openSession: () => void = () => undefined;
+    const isOpen = new Promise<void>((resolve) => {
+      openSession = resolve;
+    });
+    vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+      if (path === '/api/session') await isOpen;
+      return answer(path, init);
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <App />
+      </QueryClientProvider>,
+    );
+    plannerReplies = [proposal];
+    await say('get gas');
+    expect(callsTo('POST', '/api/planner')).toHaveLength(0);
+    openSession();
+    expect(await screen.findByRole('button', { name: 'Use this trip' })).toBeTruthy();
+  });
+
   it('adopts a start named in the request', async () => {
     plannerReplies = [proposal];
     await say('from the clinic to gas');
@@ -379,6 +542,95 @@ describe('the assistant', () => {
   });
 });
 
+describe('a time chosen while the assistant is waiting', () => {
+  const conversationId = '7d9f3a52-52ff-4a2b-8d6e-0c8e4f1f7a10';
+  const tomorrow = new Date(2026, 11, 23, 18).toISOString();
+  const proposal = (request: RouteRequest): PlannerReply => ({
+    type: 'proposal',
+    conversationId,
+    route: planFor(request),
+    unsupported: [],
+    simulated: false,
+  });
+  const timeQuestion = (): PlannerReply => ({
+    type: 'question',
+    conversationId,
+    text: '6:00 PM has already passed today.',
+    about: 'time',
+    options: [],
+    time: { mode: 'walk', options: [{ arriveBy: tomorrow }, {}] },
+  });
+  const chooseDeparture = async () => {
+    await press(/change the time/);
+    await userEvent.click(screen.getByRole('radio', { name: 'Leave at' }));
+    await userEvent.type(screen.getByLabelText('Time to leave'), '22:30');
+  };
+  const suggestion = () => screen.findByRole('group', { name: 'Suggested trip' });
+  const lastMessage = () =>
+    PlannerRequestSchema.parse(callsTo('POST', '/api/planner').at(-1)?.body);
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 22, 18, 43) });
+    await press('Choose on map');
+    await press('Set start here');
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  const say = (text: string) =>
+    userEvent.type(screen.getByLabelText('Describe your trip'), `${text}{Enter}`);
+
+  it('answers the question and replaces the time in the message', async () => {
+    plannerReplies = [timeQuestion, proposal];
+    await say('walk home by 6 pm');
+    await screen.findByText(/has already passed today/);
+    expect(screen.getByRole('button', { name: /^Walk, change/ })).toBeTruthy();
+    await chooseDeparture();
+
+    expect((await suggestion()).textContent).toMatch(/Leave at 10:30/);
+    expect(screen.queryByText(/has already passed today/)).toBeNull();
+    const { isControlChange, departAt, arriveBy, mode } = lastMessage();
+    expect({ isControlChange, arriveBy, mode }).toEqual({
+      isControlChange: true,
+      arriveBy: undefined,
+      mode: 'walk',
+    });
+    expect(new Date(departAt ?? '').getHours()).toBe(22);
+  });
+
+  it('can be answered with one press', async () => {
+    plannerReplies = [timeQuestion, proposal];
+    await say('home by 6 pm');
+    await userEvent.click(await screen.findByRole('button', { name: /^Arrive by .*6:00/ }));
+    await suggestion();
+    expect(lastMessage().arriveBy).toBe(tomorrow);
+    expect(screen.getByRole('button', { name: /^Arrive by .*change the time/ })).toBeTruthy();
+  });
+
+  it('changes a suggested trip, but not the trip behind it', async () => {
+    plannerReplies = [proposal, proposal];
+    await say('get gas');
+    await suggestion();
+    await chooseDeparture();
+    expect(await screen.findByText(/^Leave at 10:30.*M$/, { selector: 'p' })).toBeTruthy();
+    expect(callsTo('POST', '/api/planner')).toHaveLength(2);
+    await press('Not now');
+    expect(screen.getByRole('button', { name: /^Leave now, change/ })).toBeTruthy();
+  });
+
+  it('keeps the suggestion as it was when it cannot be planned again', async () => {
+    plannerReplies = [proposal];
+    await say('get gas');
+    await suggestion();
+    failures['POST /api/planner'] = 1;
+    await press(/change how to travel/);
+    await userEvent.click(screen.getByRole('radio', { name: 'Walk' }));
+    await screen.findByText('Service down.');
+    expect(screen.getByRole('button', { name: /^Car, change/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Use this trip' })).toBeTruthy();
+  });
+});
+
 describe('saved trips', () => {
   it('saves only on request and reuses the key when retrying', async () => {
     await planTrip();
@@ -406,7 +658,7 @@ describe('an existing saved trip', () => {
         <App />
       </QueryClientProvider>,
     );
-    await press('Saved trips');
+    await press('Saved');
     await screen.findByText('Clinic visit');
   });
 

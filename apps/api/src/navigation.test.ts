@@ -2,13 +2,21 @@ import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  AddressSchema,
   ApiErrorSchema,
+  MAX_NOTE_CHARACTERS,
+  MAX_SAVED_PLACES,
+  MAX_USER_NOTES,
   PlaceSchema,
   PlaceSearchResultSchema,
   RoutePlanSchema,
+  SavedPlaceListSchema,
+  SavedPlaceSchema,
   SavedTripSchema,
   TripListSchema,
   TripSummarySchema,
+  UserNoteListSchema,
+  UserNoteSchema,
 } from '@app/contracts';
 
 import { MappingProviderError } from './modules/places/application/mapping-provider';
@@ -51,6 +59,13 @@ it.each([
   ['post', '/api/places/search'],
   ['post', '/api/places/lookup'],
   ['post', '/api/routes'],
+  ['post', '/api/places/address'],
+  ['get', '/api/saved-places'],
+  ['post', '/api/saved-places'],
+  ['delete', `/api/saved-places/${crypto.randomUUID()}`],
+  ['get', '/api/notes'],
+  ['post', '/api/notes'],
+  ['delete', `/api/notes/${crypto.randomUUID()}`],
   ['post', '/api/trips'],
   ['get', '/api/trips'],
   ['get', `/api/trips/${crypto.randomUUID()}`],
@@ -90,6 +105,15 @@ describe('place lookup', () => {
   });
 });
 
+it('names the address of a point, whose place can then be used', async () => {
+  const response = await post('/api/places/address', { location: start }).expect(200);
+  const { place, isExact } = AddressSchema.parse(response.body);
+  expect(isExact).toBe(true);
+  const found = await post('/api/places/lookup', { placeId: place.placeId }).expect(200);
+  expect(PlaceSchema.parse(found.body).name).toBe(place.name);
+  expect(api.logs()).not.toContain('47.5615');
+});
+
 describe('routes', () => {
   it('returns one timed leg per stop with totals that include visits', async () => {
     const response = await post('/api/routes', route).expect(200);
@@ -101,6 +125,71 @@ describe('routes', () => {
       new Date(Date.parse(plan.departAt) + plan.totalSeconds * 1000).toISOString(),
     );
     expect(plan.source).toBe('fake');
+  });
+
+  describe('times', () => {
+    // The test clock shows 12:00 UTC.
+    const at = (time: string) => `2026-12-22T${time}:00.000Z`;
+    const plan = async (body: object, maps = new FakeMappingProvider()) => {
+      const app = buildApp({}, maps);
+      return RoutePlanSchema.parse((await post('/api/routes', { ...route, ...body }, app)).body);
+    };
+
+    it('suggests when to leave for a deadline, a few minutes early', async () => {
+      const result = await plan({ arriveBy: at('20:00') });
+      expect(result.departure).toBe('calculated');
+      const spare = result.deadline?.slackSeconds ?? 0;
+      expect(spare).toBeGreaterThanOrEqual(5 * 60);
+      expect(spare).toBeLessThan(7 * 60);
+      expect(Date.parse(result.departAt) + (result.totalSeconds + spare) * 1000).toBe(
+        Date.parse(at('20:00')),
+      );
+    });
+
+    it('leaves now when the deadline is close, and also when no later trip is possible', async () => {
+      expect((await plan({ arriveBy: at('12:20') })).departure).toBe('now');
+
+      const maps = new FakeMappingProvider();
+      const compute = maps.computeRoute.bind(maps);
+      vi.spyOn(maps, 'computeRoute').mockImplementation((points, options) =>
+        options.departAt > new Date(at('12:00'))
+          ? Promise.resolve(undefined as never)
+          : compute(points, options),
+      );
+      const result = await plan({ arriveBy: at('20:00') }, maps);
+      expect(result).toMatchObject({ departure: 'now', departAt: at('12:00') });
+    });
+
+    it('leaves earlier when traffic at the later time would make the trip late', async () => {
+      const maps = new FakeMappingProvider();
+      const compute = maps.computeRoute.bind(maps);
+      vi.spyOn(maps, 'computeRoute').mockImplementation(async (points, options) => {
+        const computed = await compute(points, options);
+        const delay = options.departAt > new Date(at('15:00')) ? 1800 : 0;
+        return {
+          ...computed,
+          legs: computed.legs.map((leg) => ({ ...leg, travelSeconds: leg.travelSeconds + delay })),
+        };
+      });
+      const result = await plan({ arriveBy: at('20:00') }, maps);
+      expect(result.departure).toBe('calculated');
+      expect(result.deadline?.slackSeconds).toBeGreaterThanOrEqual(0);
+    });
+
+    it('leaves at the chosen time, and says when leaving earlier would help', async () => {
+      const onTime = await plan({ departAt: at('19:00') });
+      expect(onTime).toMatchObject({ departure: 'chosen', departAt: at('19:00') });
+      expect(onTime.deadline).toBeUndefined();
+
+      const late = await plan({ departAt: at('19:00'), arriveBy: at('19:05') });
+      expect(late.deadline?.slackSeconds).toBeLessThan(0);
+      expect(Date.parse(late.deadline?.leaveBy ?? '')).toBeLessThan(Date.parse(at('19:00')));
+    });
+
+    it('treats a time that has passed as now', async () => {
+      const result = await plan({ departAt: at('11:00') });
+      expect(result).toMatchObject({ departure: 'now', departAt: at('12:00') });
+    });
   });
 
   it('drives unless told otherwise, and takes longer on foot', async () => {
@@ -210,5 +299,76 @@ describe('saved trips', () => {
     await request(buildApp()).delete(`/api/trips/${id}`).set('Cookie', stranger).expect(404);
     await request(buildApp()).delete('/api/trips').set('Cookie', stranger).expect(204);
     expect(await list()).toHaveLength(1);
+  });
+});
+
+describe('saved places', () => {
+  const savePlace = (label: string, placeId = 'fake:north-clinic') =>
+    post('/api/saved-places', { label, placeId });
+  const listPlaces = async (owner = cookie) => {
+    const response = await request(buildApp()).get('/api/saved-places').set('Cookie', owner);
+    return SavedPlaceListSchema.parse(response.body).places;
+  };
+
+  it('keeps one place per name and stores only its reference', async () => {
+    await savePlace('Home').expect(200);
+    await savePlace('home', 'fake:spruce-library').expect(200);
+    expect(await listPlaces()).toMatchObject([
+      { label: 'home', place: { name: 'Spruce Library' } },
+    ]);
+    const [row] = await db.select().from(schema.savedPlaces);
+    expect(JSON.stringify(row)).not.toMatch(/Spruce|47\.|52\./);
+  });
+
+  it('rejects an unknown place and more places than allowed', async () => {
+    expect(errorCode((await savePlace('Home', 'invented').expect(422)).body)).toBe(
+      'PLACE_NOT_FOUND',
+    );
+    for (let index = 0; index < MAX_SAVED_PLACES; index++) await savePlace(`Place ${index}`);
+    await savePlace('One more').expect(409);
+    await savePlace('Place 3', 'fake:spruce-library').expect(200);
+  });
+
+  it('is visible to its owner only', async () => {
+    const { id } = SavedPlaceSchema.parse((await savePlace('Home')).body);
+    const { cookie: stranger } = await startSession();
+    expect(await listPlaces(stranger)).toEqual([]);
+    const remove = (owner: string) =>
+      request(buildApp()).delete(`/api/saved-places/${id}`).set('Cookie', owner);
+    await remove(stranger).expect(404);
+    await remove(cookie).expect(204);
+    expect(await listPlaces()).toEqual([]);
+  });
+});
+
+describe('added notes', () => {
+  const add = (body: object) => post('/api/notes', body);
+  const listNotes = async (owner = cookie) => {
+    const response = await request(buildApp()).get('/api/notes').set('Cookie', owner);
+    return UserNoteListSchema.parse(response.body).notes;
+  };
+
+  it('stores the text, lists the note without it and keeps it out of the logs', async () => {
+    const text = ' The key is under the flowerpot.\0 ';
+    const note = UserNoteSchema.parse((await add({ title: 'Cabin', text }).expect(201)).body);
+    expect(note).toMatchObject({ title: 'Cabin', characters: 31 });
+    expect(await listNotes()).toEqual([note]);
+    expect(api.logs()).not.toMatch(/flowerpot|Cabin/);
+  });
+
+  it('refuses text that is empty or too long, and more notes than allowed', async () => {
+    await add({ title: 'Empty', text: ' \0 ' }).expect(400);
+    await add({ title: 'Long', text: 'x'.repeat(MAX_NOTE_CHARACTERS + 1) }).expect(400);
+    for (let index = 0; index < MAX_USER_NOTES; index++) await add({ title: 'Note', text: 'x' });
+    await add({ title: 'One more', text: 'x' }).expect(409);
+  });
+
+  it('is visible to its owner only, and disappears with their data', async () => {
+    const { id } = UserNoteSchema.parse((await add({ title: 'Cabin', text: 'x' })).body);
+    const { cookie: stranger } = await startSession();
+    expect(await listNotes(stranger)).toEqual([]);
+    await request(buildApp()).delete(`/api/notes/${id}`).set('Cookie', stranger).expect(404);
+    await request(buildApp()).delete('/api/session').set('Cookie', cookie).expect(204);
+    expect(await db.$count(schema.userNotes)).toBe(0);
   });
 });

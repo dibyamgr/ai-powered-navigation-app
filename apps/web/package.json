@@ -16,6 +16,7 @@
     "@vis.gl/react-google-maps": "^1.10.2",
     "lucide-react": "^1.95.0",
     "motion": "^15.0.3",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

@@ -3,6 +3,8 @@ export * from './geo';
 export * from './place';
 export * from './planner';
 export * from './route';
+export * from './saved-place';
 export * from './saved-trip';
 export * from './speech';
 export * from './trip-plan';
+export * from './user-note';

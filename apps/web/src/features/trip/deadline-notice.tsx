@@ -3,6 +3,7 @@ import { Clock, TriangleAlert } from 'lucide-react';
 import type { RoutePlan } from '@app/contracts';
 
 import { formatTime } from '../../lib/format';
+import type { TripTiming } from './draft-stops';
 import {
   describeMargin,
   describeSlack,
@@ -13,7 +14,7 @@ import {
 
 export interface TripRevision {
   removeStops: number[];
-  arriveBy: string;
+  timing: TripTiming;
 }
 
 interface DeadlineOptionsProps {
@@ -28,8 +29,22 @@ export function DeadlineOptions({ route, isDisabled = false, onRevise }: Deadlin
   const arriveAt = route.legs.at(-1)?.arriveAt;
   if (!deadline || !arriveAt || deadline.slackSeconds >= 0) return null;
   const later = relaxedDeadline(arriveAt);
+  const departAt = route.departure === 'chosen' ? route.departAt : undefined;
   return (
     <ul aria-label="Ways to arrive on time" className="space-y-2">
+      {deadline.leaveBy && (
+        <li>
+          <Choice
+            title={`Leave at ${formatDeadline(deadline.leaveBy)} instead`}
+            detail="Keeps every stop and arrives on time"
+            isDisabled={isDisabled}
+            onSelect={() => {
+              // Without a departure, the server works out the latest one that is on time.
+              onRevise({ removeStops: [], timing: { arriveBy: deadline.at } });
+            }}
+          />
+        </li>
+      )}
       {deadline.alternatives.map((option) => (
         <li key={option.removeStops.join()}>
           <Choice
@@ -37,7 +52,10 @@ export function DeadlineOptions({ route, isDisabled = false, onRevise }: Deadlin
             detail={`Arrive ${formatTime(option.arriveAt)}, ${describeMargin(option.slackSeconds)}`}
             isDisabled={isDisabled}
             onSelect={() => {
-              onRevise({ removeStops: option.removeStops, arriveBy: deadline.at });
+              onRevise({
+                removeStops: option.removeStops,
+                timing: { departAt, arriveBy: deadline.at },
+              });
             }}
           />
         </li>
@@ -48,7 +66,7 @@ export function DeadlineOptions({ route, isDisabled = false, onRevise }: Deadlin
           detail="Keeps every stop"
           isDisabled={isDisabled}
           onSelect={() => {
-            onRevise({ removeStops: [], arriveBy: later });
+            onRevise({ removeStops: [], timing: { departAt, arriveBy: later } });
           }}
         />
       </li>
