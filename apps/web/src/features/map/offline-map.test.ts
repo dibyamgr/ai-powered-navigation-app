@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import { LatLngSchema } from '@app/contracts';
 
-import { pan, project } from './schematic-map';
+import { pan, project } from './offline-map';
 
 const center = { lat: 47.5615, lng: -52.7126 };
 
-describe('schematic map projection', () => {
+describe('offline map projection', () => {
   it('moves the centre onto the projected position of a point', () => {
     const target = { lat: 47.58, lng: -52.69 };
     const { x, y } = project(target, center);

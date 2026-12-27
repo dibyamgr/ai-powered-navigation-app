@@ -16,13 +16,22 @@ const STEPS_PER_SECOND = 5;
 
 interface PreviewPanelProps {
   tour: TripTour;
+  /** On phones, leaves only the playback controls. */
+  isCompact: boolean;
   onStart: () => void;
   onSimulate: () => void;
   onClose: () => void;
   onNewTrip: () => void;
 }
 
-export function PreviewPanel({ tour, onStart, onSimulate, onClose, onNewTrip }: PreviewPanelProps) {
+export function PreviewPanel({
+  tour,
+  isCompact,
+  onStart,
+  onSimulate,
+  onClose,
+  onNewTrip,
+}: PreviewPanelProps) {
   const isMotionReduced = useReducedMotion() ?? false;
   const elapsed = useSyncExternalStore(
     tour.subscribe,
@@ -43,7 +52,9 @@ export function PreviewPanel({ tour, onStart, onSimulate, onClose, onNewTrip }: 
   const { length } = route.stops;
   return (
     <section aria-label="Trip preview" className="flex min-h-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
+      <div
+        className={`min-h-0 flex-1 space-y-4 overflow-y-auto p-5 ${isCompact ? 'max-md:hidden' : ''}`}
+      >
         <div>
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-xl font-bold tracking-tight">Trip preview</h2>

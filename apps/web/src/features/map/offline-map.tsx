@@ -1,23 +1,27 @@
+import { Minus, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent } from 'react';
 
 import type { LatLng } from '@app/contracts';
 
+import { IconButton } from '../../components/icon-button';
 import { Avatar } from '../traveller/avatar';
 import { MoverPin, StopPin } from './map-pins';
 import type { MapSurfaceProps } from './map-surface';
 import { routePieces } from './route-pieces';
+import { StreetLayer, covers, useStreetMap } from './street-layer';
 
 const VIEW_SIZE = 1000;
 const DEFAULT_UNITS_PER_DEGREE = 10_000;
-/** Grid spacing at the default scale; doubled for each step out. */
-const GRID_UNITS = 100;
 /** Share of the view a fitted route may fill, leaving room for its markers. */
 const FIT_UNITS = VIEW_SIZE * 0.6;
-const GRID_REACH = 12;
 const KEY_STEP_UNITS = 50;
-/** Keeps grid labels clear of the centre crosshair. */
-const LABEL_OFFSET = 70;
+/** Close enough to read street names while following a trip. */
+const FOLLOW_UNITS_PER_DEGREE = 45_000;
+const MIN_ZOOM_UNITS = 5_000;
+const MAX_ZOOM_UNITS = 200_000;
+/** Zoom for one step of a mouse wheel, as a power of two. */
+const WHEEL_STEP = -1 / 400;
 /** Movements shorter than this are taps, in screen pixels. */
 const TAP_PIXELS = 5;
 
@@ -66,14 +70,11 @@ export function fit(points: LatLng[]): { center: LatLng; scale: number } | undef
   return { center, scale };
 }
 
-const gridAround = (value: number, step: number) =>
-  Array.from(
-    { length: GRID_REACH * 2 + 1 },
-    (_, i) => (Math.round(value / step) + i - GRID_REACH) * step,
-  );
-
-/** Coordinate grid used without Google Maps. It shows positions only, never roads. */
-export function SchematicMap({
+/**
+ * Used without Google Maps. It shows the streets of St. John's from OpenStreetMap, which allows its
+ * data to be stored. Routes are not matched to them.
+ */
+export function OfflineMap({
   initialCenter,
   start,
   stops,
@@ -89,15 +90,21 @@ export function SchematicMap({
   onTap,
   isContentHidden,
 }: MapSurfaceProps & { isContentHidden: boolean }) {
+  const streets = useStreetMap();
   const dragFrom = useRef<{ x: number; y: number } | null>(null);
   const pressed = useRef<{ x: number; y: number; stopId: string | undefined } | null>(null);
   const [center, setCenter] = useState(start ?? initialCenter);
   const [pose, setPose] = useState(vehicle?.pose);
   const [scale, setScale] = useState(DEFAULT_UNITS_PER_DEGREE);
   const [fittedRoute, setFittedRoute] = useState(route);
-  if (route !== fittedRoute) {
+  const [isFollowing, setIsFollowing] = useState(false);
+  if (Boolean(vehicle) !== isFollowing) {
+    setIsFollowing(Boolean(vehicle));
+    if (vehicle) setScale(FOLLOW_UNITS_PER_DEGREE);
+  }
+  if (route !== fittedRoute || (isFollowing && !vehicle)) {
     setFittedRoute(route);
-    const view = route && fit(route.path);
+    const view = !vehicle && route && fit(route.path);
     if (view) {
       setScale(view.scale);
       setCenter(view.center);
@@ -128,7 +135,6 @@ export function SchematicMap({
     [vehicle],
   );
 
-  const grid = GRID_UNITS / scale;
   const marker = start && project(start, center, scale);
   const shown = pose ?? vehicle?.pose;
   const driver = vehicle && shown && project(shown.location, center, scale);
@@ -139,6 +145,12 @@ export function SchematicMap({
       .map((point) => project(point, center, scale))
       .map(({ x, y }) => `${x},${y}`)
       .join(' ');
+
+  let notice = 'Straight lines, not roads.';
+  if (streets && !covers(streets, center)) notice = 'This offline map covers St. John’s only.';
+  if (isContentHidden) {
+    notice = 'Google Maps could not load, so your route is shown as a list only.';
+  }
 
   const handlePointerDown = (event: PointerEvent<SVGSVGElement>) => {
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -179,7 +191,14 @@ export function SchematicMap({
     onTap({ type: 'point', location: pan(center, dx, dy, scale) });
   };
 
+  const zoomBy = (steps: number) => {
+    setScale((current) =>
+      Math.min(MAX_ZOOM_UNITS, Math.max(Math.min(MIN_ZOOM_UNITS, current), current * 2 ** steps)),
+    );
+  };
+
   const handleKeyDown = (event: KeyboardEvent) => {
+    if (event.key === '+' || event.key === '-') zoomBy(event.key === '+' ? 1 : -1);
     const direction = KEY_DIRECTIONS[event.key];
     if (!direction) return;
     event.preventDefault();
@@ -189,7 +208,7 @@ export function SchematicMap({
   return (
     <div
       role="application"
-      aria-label="Coordinate map. Use the arrow keys to move."
+      aria-label="Offline map of St. John’s. Use the arrow keys to move, plus and minus to zoom."
       tabIndex={0}
       onKeyDown={handleKeyDown}
       className="bg-mist h-full w-full"
@@ -202,31 +221,18 @@ export function SchematicMap({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={endDrag}
+        onWheel={(event) => {
+          zoomBy(event.deltaY * WHEEL_STEP);
+        }}
       >
-        <g className="stroke-line fill-ink-soft select-none" strokeWidth="1.5">
-          {gridAround(center.lat, grid).map((lat) => {
-            const { y } = project({ lat, lng: center.lng }, center, scale);
-            return (
-              <g key={lat.toFixed(2)}>
-                <line x1={-600} x2={600} y1={y} y2={y} />
-                <text x={LABEL_OFFSET} y={y - 5} fontSize="13" stroke="none">
-                  {lat.toFixed(2)}°
-                </text>
-              </g>
-            );
-          })}
-          {gridAround(center.lng, grid).map((lng) => {
-            const { x } = project({ lat: center.lat, lng }, center, scale);
-            return (
-              <g key={lng.toFixed(2)}>
-                <line x1={x} x2={x} y1={-600} y2={600} />
-                <text x={x + 5} y={LABEL_OFFSET} fontSize="13" stroke="none">
-                  {lng.toFixed(2)}°
-                </text>
-              </g>
-            );
-          })}
-        </g>
+        {streets && (
+          <StreetLayer
+            map={streets}
+            scale={scale}
+            reach={VIEW_SIZE / 2}
+            project={(point) => project(point, center, scale)}
+          />
+        )}
         {pieces?.map(({ from, to, color, isWalked }) => (
           <polyline
             key={from}
@@ -278,10 +284,39 @@ export function SchematicMap({
           );
         })}
       </svg>
-      <p className="bg-surface absolute right-3 bottom-3 max-w-64 rounded-lg px-3 py-2 text-xs">
-        {isContentHidden
-          ? 'Google Maps could not load, so your route is shown as a list only.'
-          : 'Coordinate grid only: lines between stops are not roads. Streets appear when Google Maps is connected.'}
+      {/* While following a trip, this room belongs to the instructions. */}
+      {!vehicle && (
+        <div className="bg-surface absolute top-1/2 right-3 flex -translate-y-1/2 flex-col rounded-xl shadow-md">
+          <IconButton
+            label="Zoom in"
+            disabled={scale >= MAX_ZOOM_UNITS}
+            onClick={() => {
+              zoomBy(1);
+            }}
+          >
+            <Plus aria-hidden size={18} />
+          </IconButton>
+          <IconButton
+            label="Zoom out"
+            disabled={scale <= MIN_ZOOM_UNITS}
+            onClick={() => {
+              zoomBy(-1);
+            }}
+          >
+            <Minus aria-hidden size={18} />
+          </IconButton>
+        </div>
+      )}
+      <p className="bg-surface absolute right-3 bottom-3 max-w-80 rounded-lg px-2 py-1 text-xs">
+        {notice}{' '}
+        <a
+          href="https://www.openstreetmap.org/copyright"
+          target="_blank"
+          rel="noreferrer"
+          className="underline"
+        >
+          © OpenStreetMap contributors
+        </a>
       </p>
     </div>
   );

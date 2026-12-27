@@ -1,4 +1,9 @@
-import type { Place } from '@app/contracts';
+import type { LatLng, Place } from '@app/contracts';
+
+import { straightLineMeters } from '../../../modules/places/domain/distance';
+
+/** Farther than this, a place is meant only when nothing closer matches. */
+const FAR_METERS = 1_000_000;
 
 const IGNORED = new Set(
   'a an and at by for from i in is it me my near of on one or please take that the this to want with'.split(
@@ -32,6 +37,16 @@ const contains = (place: Place, words: string[]) => {
 };
 
 const onlyOne = (places: Place[]) => (places.length === 1 ? places[0] : undefined);
+
+/**
+ * Leaves out places on the other side of the world when there are closer ones. A search for "the
+ * mall" in St. John's also returns a mall in Sofia that is called exactly that.
+ */
+export function withoutFarMatches(results: Place[], from: LatLng | undefined): Place[] {
+  if (!from) return results;
+  const closer = results.filter((place) => straightLineMeters(from, place.location) < FAR_METERS);
+  return closer.length > 0 ? closer : results;
+}
 
 /**
  * Decides whether the user's own words identify one of the results. Words that only the model

@@ -46,7 +46,7 @@ flowchart TB
 
 `@app/contracts` is compiled into both the web app and the API, so each side validates the same shapes.
 
-When Google Maps is not configured or fails to load, the web app shows a coordinate grid. The grid shows positions only and contains no road data.
+When Google Maps is not configured or fails to load, the web app shows an offline map of St. John's. It is a stored extract of OpenStreetMap streets, water and parks, rebuilt with `npm run map:build` and loaded only when needed. Sample routes on it are straight lines, not roads. Google's terms allow neither storing its map nor showing its places on another one, so Google results never appear there.
 
 ## Planning a route
 
@@ -239,6 +239,10 @@ Three kinds of state are kept apart, so that smooth movement does not redraw the
 The marker is a car, a bus or the traveller's avatar on foot, depending on the part of the route (`track.ts`). It glides between two received positions along the road and never ahead of the latest one. The map, markers and route lines are created once and then updated in place.
 
 Each leg has its own colour, shared by its line, pin and timeline. Walks are dotted. The lines are drawn slightly to the right of the road, so that the way there and the way back stay visible side by side (`route-pieces.ts`).
+
+Phones close pages in the background, for example while the screen is locked, and the page's memory is lost with them. The stops still ahead are therefore kept in browser storage as place IDs, with the way of travelling and the deadline (`active-trip.ts`). When the app is opened again within 12 hours, it offers to continue. That requests a new route from the current position. Simulated trips are not kept. While driving, the page asks the browser to keep the screen on (`use-screen-awake.ts`).
+
+On phones the panel shows only the next stop, time and progress while driving, so that the map gets most of the screen. A button switches between the two.
 
 The route preview (`trip-tour.ts`) uses the same map code, with a higher camera. It shows the plan only and never uses the real position.
 

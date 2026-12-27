@@ -6,6 +6,9 @@ const optionalSecret = z
   .optional()
   .transform((value) => (value === '' ? undefined : value));
 
+/** Published in the repository so that the project runs without any setup. */
+const LOCAL_SESSION_SECRET = 'local-development-only-session-secret';
+
 const EnvSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -25,6 +28,9 @@ const EnvSchema = z
     const requireKey = (path: string, message: string) => {
       ctx.addIssue({ code: 'custom', path: [path], message });
     };
+    if (env.NODE_ENV === 'production' && env.SESSION_SECRET === LOCAL_SESSION_SECRET) {
+      requireKey('SESSION_SECRET', 'must be a new, private value in production');
+    }
     if (env.MAPS_PROVIDER === 'google' && !env.GOOGLE_MAPS_SERVER_KEY) {
       requireKey('GOOGLE_MAPS_SERVER_KEY', 'is required when MAPS_PROVIDER=google');
     }

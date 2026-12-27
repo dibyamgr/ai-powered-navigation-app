@@ -23,11 +23,18 @@ const REROUTE_MESSAGES: Record<RerouteReason, string> = {
 
 interface NavigationPanelProps {
   session: NavigationSession;
+  /** On phones, leaves only what a driver needs at a glance. */
+  isCompact: boolean;
   onChangeTrip: () => void;
   onNewTrip: () => void;
 }
 
-export function NavigationPanel({ session, onChangeTrip, onNewTrip }: NavigationPanelProps) {
+export function NavigationPanel({
+  session,
+  isCompact,
+  onChangeTrip,
+  onNewTrip,
+}: NavigationPanelProps) {
   const state = useNavigationState(session, (current) => current);
   if (!state) return null;
   const { stops, legProgress, metersToStop, slackSeconds } = estimate(state);
@@ -35,19 +42,27 @@ export function NavigationPanel({ session, onChangeTrip, onNewTrip }: Navigation
   if (!next) return null;
   const { name, address } = next.stop.place;
   const hasArrived = state.status === 'arrived';
+  const hideCompact = isCompact ? 'max-md:hidden' : '';
+  const hasNews = Boolean(state.pending ?? state.failedReason) || state.isSignalWeak || !state.fix;
 
   return (
     <section aria-label="Navigation" className="relative flex min-h-0 flex-1 flex-col">
       {hasArrived && <Confetti />}
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
-        <div className="flex items-start gap-3">
-          <div className="pt-1">
+      <div
+        className={`min-h-0 flex-1 space-y-5 overflow-y-auto p-5 ${isCompact ? 'max-md:space-y-3 max-md:py-3' : ''}`}
+      >
+        <div className={`flex items-start gap-3 ${isCompact ? 'max-md:items-center' : ''}`}>
+          <div className={isCompact ? 'md:pt-1' : 'pt-1'}>
             <StopNumber index={next.tripIndex} />
           </div>
           <div className="min-w-0">
-            <p className="text-ink-soft text-sm font-semibold">{heading(state)}</p>
-            <h2 className="text-2xl leading-tight font-bold tracking-tight">{name}</h2>
-            <p className="text-ink-soft truncate text-sm">{address}</p>
+            <p className={`text-ink-soft text-sm font-semibold ${hideCompact}`}>{heading(state)}</p>
+            <h2
+              className={`text-2xl leading-tight font-bold tracking-tight ${isCompact ? 'max-md:truncate max-md:text-lg' : ''}`}
+            >
+              {name}
+            </h2>
+            <p className={`text-ink-soft truncate text-sm ${hideCompact}`}>{address}</p>
           </div>
         </div>
 
@@ -55,7 +70,9 @@ export function NavigationPanel({ session, onChangeTrip, onNewTrip }: Navigation
           <div>
             <div className="flex items-end justify-between gap-3 tabular-nums">
               <div>
-                <p className="text-4xl font-bold tracking-tight">
+                <p
+                  className={`text-4xl font-bold tracking-tight ${isCompact ? 'max-md:text-3xl' : ''}`}
+                >
                   {formatDuration(next.secondsAway)}
                 </p>
                 <p className="text-ink-soft text-sm">{formatDistance(metersToStop)} to go</p>
@@ -81,10 +98,15 @@ export function NavigationPanel({ session, onChangeTrip, onNewTrip }: Navigation
           </div>
         )}
 
-        <div className="bg-ai-soft flex gap-3 rounded-2xl p-4">
+        {/* Stays in the page when compact, so that screen readers announce changes. */}
+        <div
+          className={`bg-ai-soft flex gap-3 rounded-2xl p-4 ${
+            isCompact ? (hasNews ? 'max-md:py-2' : 'max-md:sr-only') : ''
+          }`}
+        >
           <Puffin
             mood={hasArrived ? 'happy' : state.pending ? 'thinking' : 'idle'}
-            className="-my-1 h-14 w-13 shrink-0"
+            className={`-my-1 h-14 w-13 shrink-0 ${hideCompact}`}
           />
           <div className="min-w-0">
             <p className="text-ai text-sm font-bold">{COMPANION_NAME}, your guide</p>
@@ -92,7 +114,9 @@ export function NavigationPanel({ session, onChangeTrip, onNewTrip }: Navigation
           </div>
         </div>
         {next.tripIndex + later.length > 0 && (
-          <TripProgress next={next} later={later} hasArrived={hasArrived} />
+          <div className={hideCompact}>
+            <TripProgress next={next} later={later} hasArrived={hasArrived} />
+          </div>
         )}
 
         {state.arriveBy && slackSeconds !== undefined && !hasArrived && (
@@ -108,7 +132,7 @@ export function NavigationPanel({ session, onChangeTrip, onNewTrip }: Navigation
         {state.route.source === 'google' && <GoogleAttribution />}
       </div>
 
-      <footer className="border-line flex shrink-0 flex-wrap gap-2 border-t p-4">
+      <footer className={`border-line flex shrink-0 flex-wrap gap-2 border-t p-4 ${hideCompact}`}>
         {state.status === 'visiting' && (
           <Button
             className="w-full"

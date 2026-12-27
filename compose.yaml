@@ -34,7 +34,8 @@ services:
       # Safari rejects Secure cookies over plain HTTP, including on localhost.
       NODE_ENV: development
       DATABASE_URL: postgres://nav_app:nav_app_dev@postgres:5432/navigation
-      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET in .env}
+      # Known to everyone, so it only suits a stack that is reachable from this computer alone.
+      SESSION_SECRET: ${SESSION_SECRET:-local-development-only-session-secret}
       WEB_ORIGIN: http://localhost:8080
       TRUST_PROXY_HOPS: 1
       MAPS_PROVIDER: ${MAPS_PROVIDER:-fake}

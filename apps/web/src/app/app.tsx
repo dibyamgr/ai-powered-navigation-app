@@ -7,6 +7,7 @@ import type { LatLng, Place, RoutePlan, StopCategory, TripSummary } from '@app/c
 
 import { Button } from '../components/button';
 import { ErrorNotice } from '../components/error-notice';
+import { PanelToggle } from '../components/panel-toggle';
 import { AssistantPanel } from '../features/assistant/assistant-panel';
 import { useAssistant } from '../features/assistant/use-assistant';
 import { NotesPanel } from '../features/notes/notes-panel';
@@ -17,9 +18,12 @@ import { useStartPoint } from '../features/location/use-start-point';
 import { MapCard, StopCard } from '../features/map/map-card';
 import { MapSurface } from '../features/map/map-surface';
 import type { MapSelection } from '../features/map/use-map-selection';
+import { forgetActiveTrip, readActiveTrip } from '../features/navigation/active-trip';
 import { MapOverlay } from '../features/navigation/map-overlay';
 import { NavigationPanel } from '../features/navigation/navigation-panel';
+import { ResumeTrip } from '../features/navigation/resume-trip';
 import { useNavigationSession, useNavigationState } from '../features/navigation/use-navigation';
+import { useScreenAwake } from '../features/navigation/use-screen-awake';
 import { GoogleAttribution } from '../features/places/place-facts';
 import { PlaceSearch } from '../features/places/place-search';
 import { PreviewPanel } from '../features/preview/preview-panel';
@@ -81,6 +85,10 @@ export function App() {
   const [focus, setFocus] = useState<{ location: LatLng }>();
   const [isPicking, setIsPicking] = useState(false);
   const [isEditingStart, setIsEditingStart] = useState(false);
+  /** A trip that was under way when the page was last closed. */
+  const [unfinishedTrip, setUnfinishedTrip] = useState(readActiveTrip);
+  /** Choices made with the toggle on phones. */
+  const [compactStages, setCompactStages] = useState<Partial<Record<Stage, boolean>>>({});
 
   const [followedPoint, setFollowedPoint] = useState(start.point);
   if (start.point !== followedPoint) {
@@ -162,11 +170,18 @@ export function App() {
   const stopIndex = useNavigationState(navigation, (state) => state?.stopIndex ?? 0);
   const passedStops = useNavigationState(navigation, (state) => state?.passedStops ?? 0);
 
+  const isDriving = useNavigationState(navigation, (state) => state?.status === 'driving');
+  useScreenAwake(isDriving);
+
   const stage: Stage = driveRoute ? 'navigate' : tour ? 'preview' : view;
+  // At a stop there is something to decide, and while picking a point the buttons are needed.
+  const canCompact = driveRoute ? isDriving : stage !== 'saved' && !isPicking;
+  const isCompact = canCompact && (compactStages[stage] ?? stage === 'navigate');
   const drive = (route: RoutePlan, isSimulated = false) => {
     setTour(undefined);
     setSelection(undefined);
     setView('plan');
+    setUnfinishedTrip(undefined);
     if (isSimulated) navigation.simulate(route);
     else navigation.start(route);
   };
@@ -205,7 +220,7 @@ export function App() {
     const ahead = current.status === 'visiting' ? current.stopIndex + 1 : current.stopIndex;
     planner.replaceStops(current.route.stops.slice(ahead));
     // The trip has already left, so only the arrival time still matters.
-    planner.setTiming({ arriveBy: planner.timing.arriveBy });
+    planner.setTiming({ arriveBy: current.arriveBy });
     navigation.end();
   };
 
@@ -299,11 +314,25 @@ export function App() {
                 : 'md:max-h-[calc(100%-3.5rem)]'
             }`}
           >
+            {canCompact && (
+              <PanelToggle
+                isCompact={isCompact}
+                onToggle={() => {
+                  setCompactStages({ ...compactStages, [stage]: !isCompact });
+                }}
+              />
+            )}
             {driveRoute ? (
-              <NavigationPanel session={navigation} onChangeTrip={changeTrip} onNewTrip={newTrip} />
+              <NavigationPanel
+                session={navigation}
+                isCompact={isCompact}
+                onChangeTrip={changeTrip}
+                onNewTrip={newTrip}
+              />
             ) : tour ? (
               <PreviewPanel
                 tour={tour}
+                isCompact={isCompact}
                 onStart={() => {
                   drive(tour.route);
                 }}
@@ -317,7 +346,9 @@ export function App() {
               />
             ) : (
               <>
-                <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-5">
+                <div
+                  className={`min-h-0 flex-1 space-y-6 overflow-y-auto p-5 ${isCompact ? 'max-md:hidden' : ''}`}
+                >
                   {view === 'saved' ? (
                     <>
                       <div className="flex items-center justify-between gap-2">
@@ -353,6 +384,23 @@ export function App() {
                     </>
                   ) : (
                     <>
+                      {unfinishedTrip && !isPicking && (
+                        <ResumeTrip
+                          trip={unfinishedTrip}
+                          hasSession={session.isSuccess}
+                          onResume={(resumed, from) => {
+                            const point = { source: 'device' as const, ...from };
+                            start.choose(point);
+                            planner.adoptRoute(point, resumed);
+                            navigation.resume(resumed, unfinishedTrip);
+                            setUnfinishedTrip(undefined);
+                          }}
+                          onDiscard={() => {
+                            forgetActiveTrip();
+                            setUnfinishedTrip(undefined);
+                          }}
+                        />
+                      )}
                       {!isPicking && (
                         <AssistantPanel
                           assistant={assistant}

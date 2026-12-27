@@ -55,7 +55,8 @@ export function MapOverlay({ session }: { session: NavigationSession }) {
 
   return (
     <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex flex-col items-start gap-2 md:right-4 md:left-[28.5rem] md:gap-3">
-      <div className="bg-route-deep shadow-panel flex w-full max-w-lg items-center gap-4 rounded-2xl px-4 py-3 text-white md:px-5 md:py-4">
+      {/* On phones the map shows through. Below 75% the white text would lack contrast. */}
+      <div className="bg-route-deep/75 md:bg-route-deep shadow-panel flex w-full max-w-lg items-center gap-4 rounded-2xl px-4 py-3 text-white md:px-5 md:py-4">
         {isOffRoute ? (
           <p className="text-lg font-bold">Checking your position…</p>
         ) : (

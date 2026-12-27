@@ -83,5 +83,8 @@ function describeRoute({ stops, legs, deadline, departure, departAt }: RoutePlan
   const destination = stops.at(-1)?.place.name;
   const arriveAt = legs.at(-1)?.arriveAt;
   if (!destination || !arriveAt) return { text: 'All set! Shall we go?', mood: 'happy' };
-  return { text: `All set! We’ll be at ${destination} by ${formatTime(arriveAt)}.`, mood: 'happy' };
+  return {
+    text: `${destination} by ${formatTime(arriveAt)}, all set! Shall we go?`,
+    mood: 'happy',
+  };
 }

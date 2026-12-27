@@ -72,9 +72,10 @@ export class FakeModelProvider implements ModelProvider {
 
     const saved = savedPlaces.filter(({ label }) => new RegExp(`\\b${label}\\b`, 'i').test(text));
     if (outputs.length === 0) {
-      const searches = KEYWORDS.filter(([pattern]) => pattern.test(text)).map(
-        ([, category, query]) => ({ query, category, specific: false, nearRef: null }),
-      );
+      const searches = KEYWORDS.filter(([pattern]) => pattern.test(text))
+        // Stops in the order they were said.
+        .sort(([a], [b]) => text.search(a) - text.search(b))
+        .map(([, category, query]) => ({ query, category, specific: false, nearRef: null }));
       if (
         destination &&
         saved.length === 0 &&

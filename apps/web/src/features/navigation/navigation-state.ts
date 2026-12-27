@@ -55,7 +55,14 @@ export interface NavigationState {
 }
 
 export type NavigationAction =
-  | { type: 'started'; route: RoutePlan; at: number; isSimulated: boolean }
+  | {
+      type: 'started';
+      route: RoutePlan;
+      at: number;
+      isSimulated: boolean;
+      /** Set for a trip that was under way before the page was closed. */
+      resumed?: { arriveBy?: string | undefined; passedStops: number } | undefined;
+    }
   | { type: 'positioned'; fix: Fix; at: number }
   | { type: 'signalLost' }
   | { type: 'denied' }
@@ -70,7 +77,8 @@ export function navigationReducer(
   action: NavigationAction,
 ): NavigationState | undefined {
   if (action.type === 'started') {
-    return { ...start(action.route, action.at), isSimulated: action.isSimulated };
+    const { route, at, isSimulated, resumed } = action;
+    return { ...start(route, at), isSimulated, ...resumed };
   }
   if (action.type === 'ended' || !state) return undefined;
   switch (action.type) {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Place } from '@app/contracts';
 
-import { identifyPlace, matchAnswer } from './place-matching';
+import { identifyPlace, matchAnswer, withoutFarMatches } from './place-matching';
 
 const place = (name: string, address = 'St. John’s, NL'): Place => ({
   placeId: `${name} ${address}`,
@@ -46,6 +46,22 @@ describe('identifyPlace', () => {
     ['a vague word', [mall, mallParking], 'mall', 'the mall', undefined],
   ])('handles %s', (_case, results, query, userText, expected) => {
     expect(identifyPlace(results, query, userText)).toBe(expected);
+  });
+});
+
+describe('withoutFarMatches', () => {
+  const downtown = { lat: 47.56, lng: -52.71 };
+  const sofia = { ...place('The Mall', 'Sofia'), location: { lat: 42.66, lng: 23.38 } };
+
+  it('does not take a namesake abroad for the mall in town', () => {
+    const results = withoutFarMatches([mall, place('Torbay Road Mall'), sofia], downtown);
+    expect(results.map(({ name }) => name)).toEqual(['Avalon Mall', 'Torbay Road Mall']);
+    expect(identifyPlace(results, 'the mall', 'take me to the mall')).toBeUndefined();
+  });
+
+  it('keeps a far place when it is the only kind of match', () => {
+    expect(withoutFarMatches([sofia], downtown)).toEqual([sofia]);
+    expect(withoutFarMatches([mall, sofia], undefined)).toEqual([mall, sofia]);
   });
 });
 

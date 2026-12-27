@@ -113,7 +113,9 @@ test('answers a local question with its source, or declines', async ({ page }) =
 });
 
 test('works out when to leave, and asks about a time that has passed', async ({ page }) => {
-  await page.clock.setFixedTime(new Date('2026-12-25T18:43:00-03:30'));
+  // A day ahead of the server's clock, so that the server never sees the chosen time as past.
+  const day = new Date(Date.now() + 24 * 60 * 60_000).toISOString().slice(0, 10);
+  await page.clock.setFixedTime(new Date(`${day}T18:43:00-03:30`));
   await page.goto('/');
   await chooseStartOnMap(page);
   await button(page, 'Fuel').click();
@@ -253,6 +255,46 @@ test('follows the device position and finds a new route after a wrong turn', asy
   };
   expect(origin.source).toBe('device');
   expect(origin.location.lat).toBeGreaterThan(ST_JOHNS.latitude + 0.003);
+});
+
+test('continues a trip after the phone closed the page during a stop', async ({
+  page,
+  context,
+  isMobile,
+}) => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ ...ST_JOHNS, accuracy: 5 });
+  await page.goto('/');
+  await button(page, 'Use my location').click();
+  await describeTrip(page, 'Coffee, then a pharmacy');
+  await button(page, 'Use this trip').click();
+  await button(page, 'Start navigation').click();
+  await expect(page.getByRole('progressbar')).toBeVisible();
+  await expectNoSidewaysScroll(page);
+  await expectAccessible(page);
+
+  if (isMobile) {
+    const map = await page.getByRole('region', { name: 'Map', exact: true }).boundingBox();
+    expect(map?.height).toBeGreaterThan(740 * 0.6);
+    await button(page, 'Show details').click();
+  }
+  await button(page, 'Skip this stop').click();
+  await expect(page.getByRole('heading', { name: /Pharmacy/ })).toBeVisible();
+  await page.close();
+
+  const reopened = await context.newPage();
+  await reopened.goto('/');
+  await expect(reopened.getByText('1 stop to go.', { exact: false })).toBeVisible();
+  await expectAccessible(reopened);
+  await button(reopened, 'Continue trip').click();
+  await expect(reopened.getByRole('heading', { name: /Pharmacy/ })).toBeVisible();
+  await expect(reopened.getByRole('progressbar')).toBeVisible();
+
+  if (isMobile) await button(reopened, 'Show details').click();
+  await button(reopened, 'End trip').click();
+  await reopened.reload();
+  await expect(button(reopened, 'Choose on map')).toBeVisible();
+  await expect(button(reopened, 'Continue trip')).toHaveCount(0);
 });
 
 test('works with the keyboard alone', async ({ page }) => {

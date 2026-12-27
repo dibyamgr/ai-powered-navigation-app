@@ -14,7 +14,7 @@ The first schema copied names, addresses, coordinates and route totals into `tri
 - Store the place ID, category, visit length and order of each stop, plus a title written by the user. Coordinates are stored only for a start point supplied by the user or their device.
 - Look up places and compute the route again whenever a trip is opened.
 - Accept only place IDs from the client. The server obtains coordinates from the provider.
-- When Google Maps cannot load, show Google results as an attributed list and leave them off the coordinate grid.
+- When Google Maps cannot load, show Google results as an attributed list and leave them off the offline map.
 
 ## Alternatives considered
 
