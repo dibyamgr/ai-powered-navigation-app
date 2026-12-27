@@ -258,6 +258,47 @@ describe('planning a trip', () => {
     expect(screen.queryByRole('region', { name: 'Spot on the map' })).toBeNull();
   });
 
+  it('plans again by itself when a place is added to a planned trip', async () => {
+    await press('Choose on map');
+    await press('Set start here');
+    plannerReplies = [
+      (request) => ({
+        type: 'proposal',
+        conversationId: TRIP_ID,
+        route: planFor(request),
+        unsupported: [],
+        simulated: false,
+      }),
+    ];
+    await userEvent.type(screen.getByLabelText('Describe your trip'), 'get gas{Enter}');
+    await userEvent.click(await screen.findByRole('button', { name: 'Use this trip' }));
+    expect(callsTo('POST', '/api/routes')).toHaveLength(0);
+
+    await addPlace(CLINIC.name);
+    expect(screen.queryByTestId('route-line')).toBeNull();
+    expect(await screen.findByTestId('route-line', {}, { timeout: 3000 })).toBeTruthy();
+    expect(callsTo('POST', '/api/routes').map(({ body }) => body)).toMatchObject([
+      {
+        stops: [
+          // The former destination is now a stop with a visit.
+          { placeId: FUEL.placeId, durationMinutes: 5 },
+          { placeId: CLINIC.placeId, durationMinutes: 0 },
+        ],
+      },
+    ]);
+  });
+
+  it('asks for one route after several quick edits', async () => {
+    await planTrip();
+    await press('Move North Clinic earlier');
+    await press('Move North Clinic later');
+    await press('Remove Harbour Fuel');
+    await screen.findByText(/driving/, {}, { timeout: 3000 });
+    const requests = callsTo('POST', '/api/routes');
+    expect(requests).toHaveLength(2);
+    expect(requests[1]?.body).toMatchObject({ stops: [{ placeId: CLINIC.placeId }] });
+  });
+
   it('removes outdated times when the stops change', async () => {
     await planTrip();
     await press('Move North Clinic earlier');
