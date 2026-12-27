@@ -1,6 +1,6 @@
 # AI Design
 
-The assistant turns a request such as "get gas, then take me to the clinic by 4:30" into a trip the user can accept. The model chooses what to search for and in what order to stop. Ordinary code finds the places, does all arithmetic and decides what is allowed. The reasons are in [ADR-0006](adr/0006-server-enforced-planner.md); step and state diagrams are in [Architecture](architecture.md#planning-with-the-assistant).
+The assistant turns a request such as "get gas, then take me to the clinic by 4:30" into a trip the user can accept. The model chooses what to search for and in what order to stop. Ordinary code finds the places, does all arithmetic and decides what is allowed. The reasons are in [ADR-0006](adr/0006-server-enforced-planner.md); step and state diagrams are in [Architecture](architecture.md#planning-with-the-assistant). The assistant's endpoints can be tried in the [live API reference](https://wayfinder-ai-navigation-app.vercel.app/api/docs/).
 
 ## Data flow and trust boundaries
 

@@ -114,6 +114,8 @@ There are three ways to try it. The first two need no keys.
 
 Open **https://wayfinder-ai-navigation-app.vercel.app**.
 
+The interactive API reference (Swagger) is at **https://wayfinder-ai-navigation-app.vercel.app/api/docs/**. Requests sent from that page are real and use the live services.
+
 ### 2. Docker
 
 1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and start it.
@@ -213,4 +215,4 @@ Set all four Google values together. Google's terms do not allow its places on a
 
 ## Documentation
 
-[Requirements](docs/requirements.md) · [Architecture](docs/architecture.md) · [AI design](docs/ai-design.md) · [Security and privacy](docs/security-privacy.md) · [API](docs/api.md) · [Evaluation](docs/evaluation.md) · [Deployment](docs/deployment.md) · [Decisions](docs/adr/) · [Contributions and AI tool usage](docs/contributions.md)
+[Requirements](docs/requirements.md) · [Architecture](docs/architecture.md) · [AI design](docs/ai-design.md) · [Security and privacy](docs/security-privacy.md) · [API](docs/api.md) · [Live API reference](https://wayfinder-ai-navigation-app.vercel.app/api/docs/) · [Evaluation](docs/evaluation.md) · [Deployment](docs/deployment.md) · [Decisions](docs/adr/) · [Contributions and AI tool usage](docs/contributions.md)
